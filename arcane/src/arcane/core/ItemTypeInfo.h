@@ -47,11 +47,17 @@ class ItemTypeInfo
  public:
 
   /*!
-   * \brief Local information about a cell face.
+   * \brief Local information about a face of an Item.
+   *
+   * \warning Instances of this type are temporary and must not outlive
+   * their corresponding ItemTypeInfo.
    */
   class LocalFace
   {
-   public:
+    // To access private constructor
+    friend ItemTypeInfo;
+
+   private:
 
     explicit LocalFace(Integer* index)
     : m_index(index)
@@ -76,14 +82,17 @@ class ItemTypeInfo
   };
 
   /*!
-   * \brief Local information about a cell edge.
+   * \brief Local information about an edge of an Item.
    *
-   * \warning To be initialized as an array, this class must be
-   * a POD and not have a constructor.
+   * \warning Instances of this type are temporary and must not outlive
+   * their corresponding ItemTypeInfo.
    */
   class LocalEdge
   {
-   public:
+    // To access private constructor
+    friend ItemTypeInfo;
+
+   private:
 
     explicit LocalEdge(Integer* index)
     : m_index(index)
@@ -181,7 +190,7 @@ class ItemTypeInfo
   Integer m_nb_edge = 0;
   Integer m_nb_face = 0;
   Int32 m_order = 1;
-  //! Index of this type in the list of indices of \a m_mng.
+  //! Index of this type in the list of indices of \a m_ids_buffer
   Integer m_first_item_index = 0;
   String m_type_name;
   const ItemTypeInfo* m_linear_type = this;
