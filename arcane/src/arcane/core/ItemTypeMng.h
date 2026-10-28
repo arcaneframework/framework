@@ -171,7 +171,7 @@ class ARCANE_CORE_EXPORT ItemTypeMng
    *
    * Throws a NotSupportedException if no type matches.
    */
-  ItemTypeId getPolygonType(Int16 nb_node) const;
+  ItemTypeInfo* getPolygonTypeInfo(Int16 nb_node) const;
 
   //! number of available types
   static Integer nbBasicItemType();
