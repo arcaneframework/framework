@@ -40,7 +40,7 @@ class ItemTypeMng;
  *
  * \sa ItemTypeMng
  */
-class ItemTypeInfo
+class ARCANE_CORE_EXPORT ItemTypeInfo
 {
   friend class ItemTypeInfoBuilder;
 
@@ -78,7 +78,7 @@ class ItemTypeInfo
 
    private:
 
-    Integer* m_index; //!< Indices in the face info buffer
+    Integer* m_index = nullptr; //!< Indices in the face info buffer
   };
 
   /*!
@@ -111,7 +111,7 @@ class ItemTypeInfo
 
    private:
 
-    Integer* m_index; //!< Indices in the face info buffer
+    Integer* m_index = nullptr; //!< Indices in the face info buffer
   };
 
  protected:
@@ -159,20 +159,10 @@ class ItemTypeInfo
  public:
 
   //! Local connectivity of the i-th edge of the cell
-  LocalEdge localEdge(Integer id) const
-  {
-    Array<Integer>& buf = *m_ids_buffer;
-    Integer fi = buf[m_first_item_index + id];
-    return LocalEdge(&buf[fi]);
-  }
+  LocalEdge localEdge(Integer id) const;
 
   //! Local connectivity of the i-th face of the cell
-  LocalFace localFace(Integer id) const
-  {
-    Array<Integer>& buf = *m_ids_buffer;
-    Integer fi = buf[m_first_item_index + m_nb_edge + id];
-    return LocalFace(&buf[fi]);
-  }
+  LocalFace localFace(Integer id) const;
 
  private:
 
