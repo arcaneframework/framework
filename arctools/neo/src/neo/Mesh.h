@@ -90,6 +90,9 @@ class Mesh
     friend bool operator==(Connectivity const& lhs, Connectivity const& rhs) {
       return (lhs.source_family == rhs.source_family) && (lhs.target_family == rhs.target_family) && lhs.name == rhs.name;
     }
+
+    auto begin() const noexcept {return connectivity_value.begin();}
+    auto end() const noexcept {return connectivity_value.end();}
   };
 
   enum class ConnectivityOperation
