@@ -900,4 +900,18 @@ TEST(NeoMeshAPITest,ChangeConnectivityKeepingExistingValues) {
                                cell_dofs2, "cell_to_dofs2",Neo::Mesh::ConnectivityOperation::ModifyAndReplaceExisting);
   mesh.applyScheduledOperations();
   //Check modification: todo
+  auto connectivity_with_add = mesh.getConnectivity(cell_family,dof_family,"cell_to_dofs1");
+  auto connectivity_with_replace = mesh.getConnectivity(cell_family,dof_family,"cell_to_dofs2");
+  std::vector<Neo::utils::Int32> ref_values_with_add{0,1,2,3,4,3,0,4,1,2};
+  std::vector<Neo::utils::Int32> ref_values_with_replace{3,4,1,2};
+  auto cell_lids = cell_family.itemUniqueIdsToLocalids(cell_uids);
+  std::vector<Neo::utils::Int32> values_with_add;
+  std::vector<Neo::utils::Int32> values_with_replace;
+  std::ranges::copy(connectivity_with_add,std::back_inserter(values_with_add));
+  std::ranges::copy(connectivity_with_replace,std::back_inserter(values_with_replace));
+  std::ranges::copy(values_with_add,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  std::ranges::copy(values_with_replace,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  EXPECT_TRUE(std::ranges::equal(values_with_add,ref_values_with_add));
+  EXPECT_TRUE(std::ranges::equal(values_with_replace,ref_values_with_replace));
 }
