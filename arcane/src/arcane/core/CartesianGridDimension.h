@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* CartesianMeshDimension.h                                    (C) 2000-2023 */
+/* CartesianMeshDimension.h                                    (C) 2000-2026 */
 /*                                                                           */
 /* Information about the dimensions of a Cartesian grid.                     */
 /*---------------------------------------------------------------------------*/
@@ -54,7 +54,7 @@ class ARCANE_CORE_EXPORT CartesianGridDimension
   friend class CartesianMeshCoarsening;
   friend class CartesianMeshCoarsening2;
 
- private:
+ public:
 
   /*!
    * \brief Class for calculating the uniqueId() of a node in 2D based on
@@ -62,7 +62,9 @@ class ARCANE_CORE_EXPORT CartesianGridDimension
    */
   class NodeUniqueIdComputer2D
   {
-   public:
+    friend CartesianGridDimension;
+
+   private:
 
     NodeUniqueIdComputer2D(Int64 base_offset, Int64 nb_node_x)
     : m_base_offset(base_offset)
@@ -98,7 +100,11 @@ class ARCANE_CORE_EXPORT CartesianGridDimension
    */
   class CellUniqueIdComputer2D
   {
-   public:
+    friend CartesianGridDimension;
+    friend mesh::CartesianFaceUniqueIdBuilder;
+    friend class CartesianMeshUniqueIdRenumbering;
+
+   private:
 
     CellUniqueIdComputer2D(Int64 base_offset, Int64 all_nb_cell_x)
     : m_base_offset(base_offset)
@@ -131,7 +137,9 @@ class ARCANE_CORE_EXPORT CartesianGridDimension
    */
   class FaceUniqueIdComputer2D
   {
-   public:
+    friend CartesianGridDimension;
+
+   private:
 
     FaceUniqueIdComputer2D(Int64 base_offset, Int64 nb_cell_x, Int64 nb_face_x, Int64 nb_face_dir_x)
     : m_base_offset(base_offset)
@@ -172,7 +180,9 @@ class ARCANE_CORE_EXPORT CartesianGridDimension
    */
   class NodeUniqueIdComputer3D
   {
-   public:
+    friend CartesianGridDimension;
+
+   private:
 
     NodeUniqueIdComputer3D(Int64 base_offset, Int64 nb_node_x, Int64 nb_node_xy)
     : m_base_offset(base_offset)
@@ -214,7 +224,10 @@ class ARCANE_CORE_EXPORT CartesianGridDimension
    */
   class CellUniqueIdComputer3D
   {
-   public:
+    friend CartesianGridDimension;
+    friend mesh::CartesianFaceUniqueIdBuilder;
+
+   private:
 
     CellUniqueIdComputer3D(Int64 base_offset, Int64 all_nb_cell_x, Int64 all_nb_cell_xy)
     : m_base_offset(base_offset)
@@ -253,7 +266,9 @@ class ARCANE_CORE_EXPORT CartesianGridDimension
    */
   class FaceUniqueIdComputer3D
   {
-   public:
+    friend CartesianGridDimension;
+
+   private:
 
     FaceUniqueIdComputer3D(Int64 base_offset, Int64 nb_cell_x, Int64 nb_face_x, Int64x3 nb_face_dir,
                            Int64 total_nb_face_xy, Int64 total_nb_face_x)
@@ -333,7 +348,7 @@ class ARCANE_CORE_EXPORT CartesianGridDimension
   //! Total number of cells
   constexpr Int64 totalNbCell() const { return m_total_nb_cell; }
 
- private:
+ public:
 
   //! Instance to calculate the uniqueIds() of nodes for this grid
   NodeUniqueIdComputer2D getNodeComputer2D(Int64 offset) const
