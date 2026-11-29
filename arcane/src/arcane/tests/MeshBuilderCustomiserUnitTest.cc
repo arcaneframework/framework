@@ -18,6 +18,8 @@
 #include "arcane/core/IMesh.h"
 #include "arcane/core/IParallelMng.h"
 #include "arcane/core/IMeshMng.h"
+#include "arcane/core/ICartesianMeshGenerationInfo.h"
+#include "arcane/core/CartesianGridDimension.h"
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -73,6 +75,24 @@ executeTest()
   if (mesh0_pm != orig_pm)
     ARCANE_FATAL("Not same IParallelMng for Mesh0 and subDomain()");
 
+  ICartesianMeshGenerationInfo* mesh0_info = ICartesianMeshGenerationInfo::getReference(mesh0, false);
+  if (mesh0_info && mesh0->dimension() == 2) {
+    // Cartesian information for mesh0
+    ConstArrayView<Int64> global_nb_cells = mesh0_info->globalNbCells();
+    Int64 nb_cell_x = global_nb_cells[0];
+    Int64 nb_cell_y = global_nb_cells[1];
+    info() << "Global nb_cell X=" << nb_cell_x << " Y=" << nb_cell_y;
+    // Instance to get cartesian numbering from
+    CartesianGridDimension grid_numbering(nb_cell_x, nb_cell_y);
+    CartesianGridDimension::CellUniqueIdComputer2D cell_grid_computer = grid_numbering.getCellComputer2D(0);
+    // Get the grid coordinates for my cells
+    ENUMERATE_ (Cell, icell, mesh0->allCells()) {
+      Cell cell = *icell;
+      Int64 uid = cell.uniqueId();
+      Int64x3 xyz = cell_grid_computer.compute(uid);
+      info() << "Cell uid=" << uid << " CX=" << xyz.x << " CY=" << xyz.y;
+    }
+  }
   // Not all ranks have Mesh1
   MeshHandle* mesh1_handle = mm->findMeshHandle("Mesh1", false);
   if (mesh1_handle) {
