@@ -17,7 +17,6 @@
 
 #include <alien/kernels/sycl/data/SYCLSendRecvOp.h>
 #include <alien/kernels/sycl/data/SYCLLUSendRecvOp.h>
-
 #include <alien/kernels/sycl/data/BEllPackStructInfo.h>
 
 /*---------------------------------------------------------------------------*/
