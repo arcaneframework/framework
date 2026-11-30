@@ -505,8 +505,8 @@ alien_test(
             WORKING_DIRECTORY ${ALIEN_ARCANE_INTERFACE_DIR}/test/AlienBench)
 
 alien_test(
-            BENCH bench.aliensolver-cxramg
-            NAME seq
+            BENCH bench.aliensolver-cxramg-bs2
+            NAME parallel
             PROCS 2
             COMMAND alien_bench.exe
             OPTIONS AlienBench-aliensolver-cxramg-bs2-2P.arc
@@ -514,7 +514,7 @@ alien_test(
             WORKING_DIRECTORY ${ALIEN_ARCANE_INTERFACE_DIR}/test/AlienBench)
 
 alien_test(
-            BENCH bench.aliensolver-cxramg
+            BENCH bench.aliensolver-cxramg-vbs2
             NAME seq
             PROCS 1
             COMMAND alien_bench.exe
@@ -523,8 +523,8 @@ alien_test(
             WORKING_DIRECTORY ${ALIEN_ARCANE_INTERFACE_DIR}/test/AlienBench)
 
 alien_test(
-            BENCH bench.aliensolver-cxramg
-            NAME seq
+            BENCH bench.aliensolver-cxramg-vbs2
+            NAME parallel
             PROCS 2
             COMMAND alien_bench.exe
             OPTIONS AlienBench-aliensolver-cxramg-vbs2-2P.arc
