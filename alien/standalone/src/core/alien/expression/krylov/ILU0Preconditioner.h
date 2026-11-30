@@ -684,8 +684,6 @@ class LUFactorisationAlgo
                 });*/
               }
             }
-            typename LUSendRecvTraits<TagType>::matrix_op_type op(matrix, m_distribution, m_work);
-            op.recvLowerNeighbLUData(values);
             for (int l = kcol[krow]; l < kcol[krow + 1]; ++l)
               m_work[cols[l]] = -1;
           }
