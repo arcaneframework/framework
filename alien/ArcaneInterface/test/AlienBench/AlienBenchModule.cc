@@ -21,8 +21,6 @@
 #include <arcane/utils/OStringStream.h>
 #include <arcane/ITimeLoopMng.h>
 
-
-
 #include <alien/arcane_tools/accessors/ItemVectorAccessor.h>
 #include <alien/core/block/VBlock.h>
 
