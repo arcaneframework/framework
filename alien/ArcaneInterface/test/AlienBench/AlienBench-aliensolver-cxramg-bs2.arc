@@ -45,7 +45,7 @@
         <backend>SimpleCSR</backend>
         <solver>BCGS</solver>
         <preconditioner>CxrAMG</preconditioner>
-        <relax-solver>FILU0</relax-solver>
+        <relax-solver>ILU0</relax-solver>
         <amg-solver name="HypreSolver">
            <solver>AMG</solver>
            <preconditioner>None</preconditioner>
