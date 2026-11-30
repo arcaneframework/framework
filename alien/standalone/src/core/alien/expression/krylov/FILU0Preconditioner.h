@@ -41,6 +41,14 @@ class FLUFactorisationAlgo
   {
     if (param.compare("tol") == 0)
       m_tol = value;
+    else if (param.compare("shift-factor") == 0)
+      this->m_shift_factor = value;
+  }
+
+  void setParameter(std::string param, bool value)
+  {
+    if (param.compare("bjacobi") == 0)
+      this->m_bjacobi = value;
   }
 
   template <typename AlgebraT>
@@ -51,7 +59,7 @@ class FLUFactorisationAlgo
 
     if (m_nb_factorization_iter == 0) {
       if(this->m_block_size==1)
-        BaseType::factorize(*this->m_lu_matrix, true);
+        BaseType::factorize(*this->m_lu_matrix);
       else
       {
         BaseType::blockFactorize(*this->m_lu_matrix);
@@ -280,7 +288,7 @@ class FLUFactorisationAlgo
           //x_ptr[irow] = val;
           Block1DView(x_ptr+irow*N,N) = val ;
         }
-        
+
         algebra.endDistAddLMult(-1, *this->m_lu_matrix, xk, x);
         //alien_info([&]{ cout()<<"ADD BLMULT "<<algebra.norm2(x)<<" "<<algebra.norm2(xk);});
       }
@@ -652,6 +660,11 @@ class FILU0Preconditioner
   }
 
   void setParameter(std::string param, double value)
+  {
+    m_algo.setParameter(param, value);
+  }
+
+  void setParameter(std::string param, bool value)
   {
     m_algo.setParameter(param, value);
   }

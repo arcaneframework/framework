@@ -77,12 +77,11 @@ void
 SimpleCSR_to_Hypre_MatrixConverter::_build(
     const SimpleCSRMatrix<Arccore::Real>& sourceImpl, HypreMatrix& targetImpl) const
 {
-  const MatrixDistribution& dist = sourceImpl.distribution();
-  const CSRStructInfo& profile = sourceImpl.getCSRProfile();
-  const Arccore::Integer localSize = profile.getNRow();
-  const Arccore::Integer localOffset = dist.rowOffset();
-  const SimpleCSRMatrix<Arccore::Real>::MatrixInternal& matrixInternal =
-      *sourceImpl.internal();
+  auto const& dist    = sourceImpl.rowDistribution();
+  auto const& profile = sourceImpl.getCSRProfile();
+  auto localSize      = profile.getNRow();
+  auto localOffset    = dist.offset();
+  auto const& matrixInternal = *sourceImpl.internal();
 
   Arccore::Integer nnz = 0;
   Arccore::Integer pos = 0;
@@ -102,7 +101,7 @@ SimpleCSR_to_Hypre_MatrixConverter::_build(
   int jlower = ilower;
   int jupper = iupper;
 
-  alien_debug([&] {
+  alien_info([&] {
     cout() << "Matrix range : "
            << "[" << ilower << ":" << iupper << "]"
            << "x"
@@ -124,27 +123,10 @@ SimpleCSR_to_Hypre_MatrixConverter::_build(
       {
         cxr_val[k] = values[k*block2_size] ;
       }
-      values_ptr = cxr_val.data() ;
-      {
-        auto kcol = profile.kcol() ;
-        for(int irow=0;irow<localSize;++irow)
-        {
-          std::cout<<"MAT["<<irow<<"]:";
-          for(int k=kcol[irow];k<kcol[irow+1];++k)
-          {
-            std::cout<<values_ptr[k]<<" ";
-          }
-          std::cout<<std::endl ;
-        }
-      }
     }
 
     if(targetImpl.getMemoryType() == BackEnd::Memory::Host )
     {
-      alien_info([&] {
-          cout() << "Copy values From Host to Host";
-        });
-
       const bool success = targetImpl.setMatrixValues(localSize,
                                                       row_uids.data(),
                                                       sizes.data(),
@@ -184,13 +166,12 @@ void
 SimpleCSR_to_Hypre_MatrixConverter::_buildBlock(
     const SimpleCSRMatrix<Arccore::Real>& sourceImpl, HypreMatrix& targetImpl) const
 {
-  const MatrixDistribution& dist = sourceImpl.distribution();
-  const CSRStructInfo& profile = sourceImpl.getCSRProfile();
-  const Arccore::Integer localSize = profile.getNRow();
-  const Arccore::Integer block_size = targetImpl.block()->size();
-  const Arccore::Integer localOffset = dist.rowOffset();
-  const SimpleCSRMatrix<Arccore::Real>::MatrixInternal& matrixInternal =
-      *sourceImpl.internal();
+  auto const& dist           = sourceImpl.rowDistribution();
+  auto const& profile        = sourceImpl.getCSRProfile();
+  auto localSize             = profile.getNRow();
+  auto block_size            = targetImpl.block()->size();
+  auto localOffset           = dist.offset();
+  auto const& matrixInternal = *sourceImpl.internal();
 
   Arccore::Integer max_line_size = 0;
   Arccore::Integer nnz = 0;

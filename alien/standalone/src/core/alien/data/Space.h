@@ -125,6 +125,15 @@ class ALIEN_EXPORT Space final : public ISpace
   void setField(
   Arccore::String label, const Arccore::UniqueArray<Arccore::Integer>& indices);
 
+
+  /*!
+   * \brief Set label on matrix entries
+   * \param[in] label The name of the label
+   * \param[in] indices The indices to which label is set
+   */
+  void setField(
+  Arccore::String label, ConstArrayView<Arccore::Integer> indices);
+
   /*!
    * \brief Get the number of fields
    * \returns The number of fields (labels)

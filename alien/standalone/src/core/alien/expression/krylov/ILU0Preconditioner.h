@@ -228,6 +228,18 @@ class LUFactorisationAlgo
   virtual ~LUFactorisationAlgo()
   {}
 
+  void setParameter(std::string param, bool value)
+  {
+    if (param.compare("bjacobi") == 0)
+      m_bjacobi = value;
+  }
+
+  void setParameter(std::string param, ValueType value)
+  {
+    if (param.compare("shift-factor") == 0)
+      m_shift_factor = value;
+  }
+
   template <typename AlgebraT>
   void baseInit(AlgebraT& algebra, MatrixT const& matrix)
   {
@@ -257,7 +269,7 @@ class LUFactorisationAlgo
     m_work.clear();
   }
 
-  void factorize(MatrixT& matrix, bool bjacobi = true)
+  void factorize(MatrixT& matrix)
   {
     /*
        *
@@ -271,7 +283,6 @@ class LUFactorisationAlgo
          EndFor
        *
        */
-    m_bjacobi = bjacobi;
     CSRModifierViewT<MatrixT> modifier(matrix);
 
     // clang-format off
@@ -281,9 +292,18 @@ class LUFactorisationAlgo
     auto cols   = modifier.cols() ;
     auto values = modifier.data() ;
     // clang-format on
-    if (m_is_parallel) {
+    if(m_shift_factor!=0.)
+    {
+      for (std::size_t irow = 0; irow < nrows; ++irow)
+      {
+        values[dcol[irow]] += m_shift_factor ;
+      }
+    }
+    if (m_is_parallel)
+    {
       auto& local_row_size = matrix.getDistStructInfo().m_local_row_size;
-      if (m_bjacobi) {
+      if (m_bjacobi)
+      {
         for (std::size_t irow = 1; irow < nrows; ++irow) // i=1->nrow
         {
           for (int k = kcol[irow]; k < dcol[irow]; ++k) // k=1 ->i-1
@@ -306,7 +326,8 @@ class LUFactorisationAlgo
           }
         }
       }
-      else {
+      else
+      {
         typename LUSendRecvTraits<TagType>::matrix_op_type op(matrix, m_distribution, m_work);
         op.recvLowerNeighbLUData(values);
         int first_upper_ghost_index = matrix.getDistStructInfo().m_first_upper_ghost_index;
@@ -342,7 +363,8 @@ class LUFactorisationAlgo
         op.sendUpperNeighbLUData(values);
       }
     }
-    else {
+    else
+    {
       for (std::size_t irow = 1; irow < nrows; ++irow) // i=1->nrow
       {
         for (int k = kcol[irow]; k < dcol[irow]; ++k) // k=1 ->i-1
@@ -367,7 +389,8 @@ class LUFactorisationAlgo
     }
   }
 
-  void solveL(ValueType const* y, ValueType* x) const
+  template<typename AlgebraT>
+  void solveL(AlgebraT const& algebra, VectorType const& vy, VectorType& vx) const
   {
     CSRConstViewT<MatrixT> view(*m_lu_matrix);
     // clang-format off
@@ -378,15 +401,53 @@ class LUFactorisationAlgo
     auto values = view.data() ;
     // clang-format on
 
-    for (std::size_t irow = 0; irow < nrows; ++irow) {
-      ValueType val = y[irow];
-      for (int k = kcol[irow]; k < dcol[irow]; ++k)
-        val -= values[k] * x[cols[k]];
-      x[irow] = val;
+    if (m_is_parallel && !m_bjacobi)
+    {
+      algebra.lowerRecv(*m_lu_matrix,vx);
+
+      auto const* y = vy.data() ;
+      auto *      x = vx.data() ;
+
+      auto& local_row_size = m_lu_matrix->getDistStructInfo().m_local_row_size;
+      int first_upper_ghost_index = m_lu_matrix->getDistStructInfo().m_first_upper_ghost_index;
+      for (std::size_t irow = 0; irow < nrows; ++irow)
+      {
+        ValueType val = y[irow];
+        for (int k = kcol[irow]+local_row_size[irow]; k < kcol[irow+1]; ++k)
+        {
+          if(cols[k]<first_upper_ghost_index)
+          {
+            val -= values[k] * x[cols[k]];
+          }
+        }
+        for (int k = kcol[irow]; k < dcol[irow]; ++k)
+        {
+          val -= values[k] * x[cols[k]];
+        }
+        x[irow] = val;
+      }
+
+      algebra.upperSend(*m_lu_matrix,vx);
+    }
+    else
+    {
+      auto const* y = vy.data() ;
+      auto *      x = vx.data() ;
+      for (std::size_t irow = 0; irow < nrows; ++irow)
+      {
+        ValueType val = y[irow];
+        for (int k = kcol[irow]; k < dcol[irow]; ++k)
+        {
+          val -= values[k] * x[cols[k]];
+        }
+        x[irow] = val;
+      }
     }
   }
 
-  void solveU(ValueType const* y, ValueType* x) const
+
+  template<typename AlgebraT>
+  void solveU(AlgebraT const& algebra, VectorType const& vy, VectorType& vx) const
   {
     CSRConstViewT<MatrixT> view(*m_lu_matrix);
     // clang-format off
@@ -395,19 +456,38 @@ class LUFactorisationAlgo
     auto dcol   = view.dcol() ;
     auto cols   = view.cols() ;
     auto values = view.data() ;
+
     // clang-format on
-    if (m_is_parallel) {
+    if (m_is_parallel && !m_bjacobi)
+    {
+       algebra.upperRecv(*m_lu_matrix, vx);
+       auto const* y = vy.data() ;
+       auto*       x = vx.data() ;
+
+
       auto& local_row_size = m_lu_matrix->getDistStructInfo().m_local_row_size;
+      int first_upper_ghost_index = m_lu_matrix->getDistStructInfo().m_first_upper_ghost_index;
       for (int irow = (int)nrows - 1; irow > -1; --irow) {
         int dk = dcol[irow];
         ValueType val = y[irow];
         for (int k = dk + 1; k < kcol[irow] + local_row_size[irow]; ++k) {
           val -= values[k] * x[cols[k]];
         }
+        for (int k = kcol[irow]+local_row_size[irow]; k < kcol[irow+1]; ++k)
+        {
+          if(cols[k]>=first_upper_ghost_index)
+            val -= values[k] * x[cols[k]];
+        }
         x[irow] = val / values[dk];
       }
+
+      algebra.lowerSend(*m_lu_matrix, vx);
     }
-    else {
+    else
+    {
+      auto const* y = vy.data() ;
+      auto*       x = vx.data() ;
+
       for (int irow = (int)nrows - 1; irow > -1; --irow) {
         int dk = dcol[irow];
         ValueType val = y[irow];
@@ -604,6 +684,8 @@ class LUFactorisationAlgo
                 });*/
               }
             }
+            typename LUSendRecvTraits<TagType>::matrix_op_type op(matrix, m_distribution, m_work);
+            op.recvLowerNeighbLUData(values);
             for (int l = kcol[krow]; l < kcol[krow + 1]; ++l)
               m_work[cols[l]] = -1;
           }
@@ -855,13 +937,13 @@ class LUFactorisationAlgo
       //
       //     L.X1 = Y
       //
-      solveL(y.data(), m_x.data());
+      solveL(algebra,y, m_x);
 
       //////////////////////////////////////////////////////////////////////////
       //
       //     U.X = X1
       //
-      solveU(m_x.data(), x.data());
+      solveU(algebra,m_x, x);
     }
     else
     {
@@ -896,6 +978,7 @@ class LUFactorisationAlgo
   std::size_t                   m_alloc_size                  = 0 ;
   bool                          m_is_parallel                 = false ;
   bool                          m_bjacobi                     = false ;
+  ValueType                     m_shift_factor                = 0. ;
 
   std::vector<int>                    m_send_lu_ibuffer ;
   std::vector<std::vector<ValueType>> m_send_lu_buffer ;
@@ -930,6 +1013,17 @@ class ILU0Preconditioner
   }
 
   virtual ~ILU0Preconditioner(){};
+
+
+  void setParameter(std::string param, bool value)
+  {
+    m_algo.setParameter(param, value);
+  }
+
+  void setParameter(std::string param, ValueType value)
+  {
+    m_algo.setParameter(param, value);
+  }
 
   void init()
   {

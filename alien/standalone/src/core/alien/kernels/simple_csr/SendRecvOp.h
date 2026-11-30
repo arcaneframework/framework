@@ -133,6 +133,87 @@ struct CommInfo
     m_ids_offset.copy(commInfo.m_ids_offset);
     m_block_ids_offset.copy(commInfo.m_block_ids_offset);
   }
+
+  void copy(const CommInfo& commInfo,
+            ConstArrayView<int> filter,
+            ConstArrayView<int> old2new_uids,
+            ArrayView<int> old2new_lids,
+            bool is_send_info,
+            int offset=0)
+  {
+    //alien_info([&] { cout()<< " COMM INFO copy "<<commInfo.m_ids.size()<<" new offset="<<offset;}) ;
+
+    m_num_neighbours = commInfo.m_num_neighbours;
+    m_first_upper_neighb = commInfo.m_first_upper_neighb;
+
+    m_ranks.copy(commInfo.m_ranks);
+    m_rank_ids.copy(commInfo.m_rank_ids);
+
+    m_ids_offset.resize(m_num_neighbours+1) ;
+    m_ids_offset[0] = offset ;
+    if(is_send_info>0)
+    {
+      assert(commInfo.m_ids.size()>0) ;
+      Integer old_offset = 0 ;
+      Integer new_offset = offset ;
+      m_ids.reserve(commInfo.m_ids.size()) ;
+      m_uids.reserve(commInfo.m_ids.size()) ;
+      for(Integer ineighb=0;ineighb<m_num_neighbours;++ineighb)
+      {
+        m_ids_offset[ineighb] = new_offset;
+        Integer old_n = commInfo.m_ids_offset[ineighb+1] - commInfo.m_ids_offset[ineighb] ;
+        Integer new_n = 0 ;
+        for(Integer k=0;k<old_n;++k)
+        {
+          Integer old_lid = commInfo.m_ids[old_offset+k] ;
+          if(filter[old_lid]==1)
+          {
+            m_ids.add(old2new_lids[old_lid]) ;
+            m_uids.add(old2new_uids[old_lid]) ;
+            //alien_info([&] { cout()<< "    IDS UID["<<old_lid<<"]"<<old2new_lids[old_lid]<<" "<<old2new_uids[old_lid];});
+            ++new_n;
+          }
+        }
+        new_offset += new_n;
+      }
+      m_ids_offset[m_num_neighbours] = new_offset;
+    }
+    else
+    {
+      Integer old_offset = 0 ;
+      Integer new_offset = offset ;
+      m_uids.reserve(commInfo.m_uids.size()) ;
+      m_ids.reserve(commInfo.m_uids.size()) ;
+      for(Integer ineighb=0;ineighb<m_num_neighbours;++ineighb)
+      {
+        m_ids_offset[ineighb] = new_offset;
+        Integer old_n = commInfo.m_ids_offset[ineighb+1] - commInfo.m_ids_offset[ineighb] ;
+        Integer new_n = 0 ;
+        Integer old_lids_offset = commInfo.m_ids_offset[ineighb] ;
+        for(Integer k=0;k<old_n;++k)
+        {
+          Integer old_lid = old_lids_offset + k ;
+          Integer old_uid = commInfo.m_uids[old_offset+k] ;
+          if(filter[old_lid]==1)
+          {
+            Integer new_lid = new_offset+new_n ;
+            m_uids.add(old2new_uids[old_lid]) ;
+            m_ids.add(new_lid) ;
+            old2new_lids[old_lid] = new_lid ;
+            //alien_info([&] { cout()<< "    IDS UID["<<old_lid<<"]"<<old2new_lids[old_lid]<<" "<<old2new_uids[old_lid];});
+            ++new_n;
+          }
+          else
+          {
+            old2new_lids[old_lid] = -1 ;
+          }
+        }
+        new_offset += new_n;
+      }
+      m_ids_offset[m_num_neighbours] = new_offset;
+    }
+    //m_block_ids_offset.copy(commInfo.m_block_ids_offset);
+  }
 };
 
 class IASynchOp

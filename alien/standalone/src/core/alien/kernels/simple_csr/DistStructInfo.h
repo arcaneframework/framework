@@ -67,6 +67,15 @@ class ALIEN_EXPORT DistStructInfo
 
   void copy(const DistStructInfo& distStructInfo);
 
+  void copy(const DistStructInfo& distStructInfo,
+            Integer local_size,
+            Integer ghost_size,
+            ConstArrayView<int> parent_kcol,
+            ConstArrayView<int> filter,
+            ConstArrayView<int> parent_lids,
+            ConstArrayView<int> old2new_uids,
+            ArrayView<int> old2new_lids);
+
   void computeUpperDiagOffset(const CSRStructInfo& profile) const
   {
     auto nrows = profile.getNRows();

@@ -69,10 +69,10 @@ SYCL_to_Hypre_MatrixConverter::_build(
     const SYCLBEllPackMatrix<Arccore::Real>& sourceImpl, HypreMatrix& targetImpl) const
 {
   typedef Arccore::Real ValueType ;
-  const MatrixDistribution& dist = sourceImpl.distribution();
+  auto const& dist    = sourceImpl.rowDistribution();
   auto const& profile = sourceImpl.getProfile();
   auto localSize      = profile.getNRows();
-  auto localOffset    = dist.rowOffset();
+  auto localOffset    = dist.offset();
   auto nnz            = profile.getNnz();
   auto kcol           = profile.kcol() ;
 
@@ -81,7 +81,7 @@ SYCL_to_Hypre_MatrixConverter::_build(
   int jlower = ilower;
   int jupper = iupper;
 
-  alien_debug([&] {
+  alien_info([&] {
     cout() << "Matrix range : "
            << "[" << ilower << ":" << iupper << "]"
            << "x"
@@ -90,18 +90,8 @@ SYCL_to_Hypre_MatrixConverter::_build(
 
   {
 
-    Arccore::Integer data_count = 0;
-    Arccore::Integer pos = 0;
-    Arccore::Integer max_line_size = 0;
     Arccore::UniqueArray<int> sizes(localSize);
-    for (Arccore::Integer row = 0; row < localSize; ++row) {
-      auto row_size = kcol[row+1] - kcol[row];
-      data_count += row_size;
-      sizes[pos] = row_size;
-      max_line_size = std::max(max_line_size, row_size);
-      ++pos;
-    }
-    assert(data_count==nnz) ;
+    Arccore::Integer max_line_size = profile.computeRowSizes(sizes) ;
 
     if (not targetImpl.initMatrix(ilower, iupper, jlower, jupper, sizes)) {
       throw Arccore::FatalErrorException(A_FUNCINFO, "Hypre Initialisation failed");
@@ -140,20 +130,8 @@ SYCL_to_Hypre_MatrixConverter::_buildBlock(
   auto localOffset    = dist.rowOffset();
   auto kcol           = profile.kcol() ;
 
-  Arccore::Integer max_line_size = localSize * block_size;
-  Arccore::Integer data_count = 0;
-  Arccore::Integer pos = 0;
   Arccore::UniqueArray<int> sizes(localSize * block_size);
-  for (Arccore::Integer row = 0; row < localSize; ++row) {
-    auto row_size = (kcol[row+1] - kcol[row]) * block_size;
-    for (Arccore::Integer ieq = 0; ieq < block_size; ++ieq)
-    {
-      data_count += row_size;
-      sizes[pos] = row_size;
-      ++pos;
-    }
-    max_line_size = std::max(max_line_size, row_size);
-  }
+  Arccore::Integer max_line_size = profile.computeRowSizes(sizes,block_size) ;
 
   int ilower = localOffset * block_size;
   int iupper = (localOffset + localSize) * block_size - 1;

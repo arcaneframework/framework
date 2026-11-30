@@ -576,5 +576,51 @@ void DistStructInfo::copy(const DistStructInfo& src)
   m_send_info.copy(src.m_send_info);
 }
 
+
+
+void DistStructInfo::copy(const DistStructInfo& src,
+                          Integer local_size,
+                          Integer ghost_size,
+                          ConstArrayView<int> parent_kcol,
+                          ConstArrayView<int> filter,
+                          ConstArrayView<int> parent_lids,
+                          ConstArrayView<int> old2new_uids,
+                          ArrayView<int> old2new_lids)
+{
+  //m_local_row_size.copy(src.m_local_row_size);
+  m_local_row_size.resize(local_size);
+  m_interface_rows.reserve(local_size);
+  for(Integer irow=0;irow<local_size;irow++)
+  {
+    auto p_irow = parent_lids[irow] ;
+    auto start = parent_kcol[p_irow] ;
+    int local_row_size = 0 ;
+    for(Integer k=start;k<start+src.m_local_row_size[p_irow];++k)
+    {
+      if(filter[src.m_cols[k]]==1)
+        ++local_row_size;
+    }
+    m_local_row_size[irow] = local_row_size;
+    int p_row_size = parent_kcol[p_irow+1] - start ;
+    if( p_row_size>local_row_size)
+      m_interface_rows.add(irow);
+  }
+
+  m_ghost_nrow = ghost_size;
+  m_interface_nrow = m_interface_rows.size();
+
+  //m_first_upper_ghost_index = src.m_first_upper_ghost_index;
+  //m_interface_rows.copy(src.m_interface_rows);
+  //m_interface_row_set = src.m_interface_row_set;
+  //m_cols.copy(src.m_cols);
+
+  //m_upper_diag_offset.copy(src.m_upper_diag_offset);
+  //m_block_sizes.copy(src.m_block_sizes);
+  //m_block_offsets.copy(src.m_block_offsets);
+
+  m_recv_info.copy(src.m_recv_info,filter,old2new_uids,old2new_lids,false,local_size);
+  m_send_info.copy(src.m_send_info,filter,old2new_uids,old2new_lids,true);
+}
+
 } // namespace Alien::SimpleCSRInternal
 

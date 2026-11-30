@@ -112,7 +112,13 @@ class ALIEN_EXPORT SimpleCSRInternalLinearAlgebra
   void endDistAddLMult(Real alpha, const Matrix& A, const Vector& x, Vector& y) const;
   void endDistAddUMult(Real alpha, const Matrix& A, const Vector& x, Vector& y) const;
 
+
+  void lowerRecv(const Matrix& A, Vector& y) const;
+  void upperSend(const Matrix& A, Vector& y) const;
   void lowerUpperSynchronize(const Matrix& A, Vector& y) const;
+
+  void upperRecv(const Matrix& A, Vector& y) const;
+  void lowerSend(const Matrix& A, Vector& y) const;
   void upperLowerSynchronize(const Matrix& A, Vector& y) const;
 
   void multDiag(const Matrix& A, Vector& y) const;

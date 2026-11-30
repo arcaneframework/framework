@@ -117,6 +117,15 @@
            <description>FILU0 tolerance</description>
          </simple>
 
+         <simple name="ilu0-shift-factor" type="real" default="0.">
+           <description>FILU0 tolerance</description>
+         </simple>
+
+         <simple name="ilu0-bjacobi" type="bool" default="true">
+           <description>FILU0 tolerance</description>
+         </simple>
+
+
          <service-instance name="amg-solver" type="Alien::ILinearSolver" minOccurs="0" maxOccurs="1">
             <description>AMG linear solver instance</description>
          </service-instance>

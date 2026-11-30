@@ -134,6 +134,12 @@ class ALIEN_EXPORT SYCLBEllPackMatrix : public IMatrixImpl
                   SimpleCSRInternal::DistStructInfo const& matrix_dist_info,
                   int block_size=1);
 
+  void computeSubMatrix(UniqueArray<Integer>& parent_lid,
+                         SYCLBEllPackMatrix<ValueType> const& parent_matrix,
+                         ConstArrayView<Integer> filter,
+                         ConstArrayView<Integer> new_offset,
+                         Integer my_rank);
+
   SYCLBEllPackMatrix* cloneTo(const MultiMatrixImpl* multi) const;
 
   bool isParallel() const { return m_is_parallel; }
