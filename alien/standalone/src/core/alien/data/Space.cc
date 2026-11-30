@@ -97,6 +97,19 @@ class Space::Internal final
   }
 
   /*!
+   * \brief Set label on matrix entries
+   * \param[in] label The name of the label
+   * \param[in] indices The indices to which label is set
+   */
+  void setField(String label, ConstArrayView<Arccore::Integer> indices)
+  {
+    if (m_fields.find(label) != m_fields.end())
+      throw Alien::FatalErrorException("Field already defined");
+    m_fields[label].copy(indices);
+    m_labels.add(label);
+  }
+
+  /*!
    * \brief Get the number of fields
    * \returns The number of fields (labels)
    */
@@ -242,6 +255,11 @@ Space::name() const
 /*---------------------------------------------------------------------------*/
 
 void Space::setField(String label, const UniqueArray<Arccore::Integer>& indices)
+{
+  m_internal->setField(label, indices);
+}
+
+void Space::setField(String label, ConstArrayView<Arccore::Integer> indices)
 {
   m_internal->setField(label, indices);
 }

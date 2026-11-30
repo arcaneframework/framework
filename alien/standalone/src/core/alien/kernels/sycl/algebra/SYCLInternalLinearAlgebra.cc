@@ -85,7 +85,7 @@ void SYCLInternalLinearAlgebra::setDotAlgo(int dot_algo)
 SYCLInternalLinearAlgebra::ResourceType
 SYCLInternalLinearAlgebra::resource(Matrix const& A)
 {
-  return std::make_tuple(&A.distribution().rowDistribution(),A.blockSize());
+  return std::make_tuple(&A.rowDistribution(),A.blockSize());
 }
 
 void SYCLInternalLinearAlgebra::allocate(ResourceType resource, Vector& v)
@@ -165,6 +165,24 @@ void SYCLInternalLinearAlgebra::addUMult(Real alpha,
   Internal::SYCLBEllPackMatrixMultT<Real>(ma).addUMult(alpha, vx, vr);
 }
 
+void SYCLInternalLinearAlgebra::lowerRecv(const SYCLBEllPackMatrix<Real>& ma,
+                                                      SYCLVector<Real>& vr) const
+{
+#ifdef ALIEN_USE_PERF_TIMER
+  SentryType s(m_timer, "SYCL-luSynchronize");
+#endif
+  Internal::SYCLBEllPackMatrixMultT<Real>(ma).lowerRecv(vr, vr);
+}
+
+void SYCLInternalLinearAlgebra::upperSend(const SYCLBEllPackMatrix<Real>& ma,
+                                                      SYCLVector<Real>& vr) const
+{
+#ifdef ALIEN_USE_PERF_TIMER
+  SentryType s(m_timer, "SYCL-luSynchronize");
+#endif
+  Internal::SYCLBEllPackMatrixMultT<Real>(ma).upperSend(vr, vr);
+}
+
 void SYCLInternalLinearAlgebra::lowerUpperSynchronize(const SYCLBEllPackMatrix<Real>& ma,
                                                       SYCLVector<Real>& vr) const
 {
@@ -172,6 +190,24 @@ void SYCLInternalLinearAlgebra::lowerUpperSynchronize(const SYCLBEllPackMatrix<R
   SentryType s(m_timer, "SYCL-luSynchronize");
 #endif
   Internal::SYCLBEllPackMatrixMultT<Real>(ma).lowerUpperSynchronize(vr, vr);
+}
+
+void SYCLInternalLinearAlgebra::upperRecv(const SYCLBEllPackMatrix<Real>& ma,
+                                                      SYCLVector<Real>& vr) const
+{
+#ifdef ALIEN_USE_PERF_TIMER
+  SentryType s(m_timer, "SYCL-ulSynchronize");
+#endif
+  Internal::SYCLBEllPackMatrixMultT<Real>(ma).upperRecv(vr, vr);
+}
+
+void SYCLInternalLinearAlgebra::lowerSend(const SYCLBEllPackMatrix<Real>& ma,
+                                                      SYCLVector<Real>& vr) const
+{
+#ifdef ALIEN_USE_PERF_TIMER
+  SentryType s(m_timer, "SYCL-ulSynchronize");
+#endif
+  Internal::SYCLBEllPackMatrixMultT<Real>(ma).lowerSend(vr, vr);
 }
 
 void SYCLInternalLinearAlgebra::upperLowerSynchronize(const SYCLBEllPackMatrix<Real>& ma,

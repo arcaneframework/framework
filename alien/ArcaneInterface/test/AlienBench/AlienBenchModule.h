@@ -56,6 +56,8 @@ class AlienBenchModule : public ArcaneAlienBenchObject
   void test();
 
  private:
+
+  // Scalar mode
   void _test(Timer& pbuild_timer,
              CellGroup& areaU,
              CellCellGroup& cell_cell_connection,
@@ -69,6 +71,7 @@ class AlienBenchModule : public ArcaneAlienBenchObject
              Alien::Vector& coordZ,
              Alien::Matrix& matrixA);
 
+  // Block mode
   void _test(Timer& pbuild_timer,
              CellGroup& areaU,
              CellCellGroup& cell_cell_connection,
@@ -81,6 +84,21 @@ class AlienBenchModule : public ArcaneAlienBenchObject
              Alien::Vector& coordY,
              Alien::Vector& coordZ,
              Alien::BlockMatrix& matrixA);
+
+  // vector mode
+  void _test( Timer& pbuild_timer,
+              CellGroup& areaU,
+              CellCellGroup& cell_cell_connection,
+              CellCellGroup& all_cell_cell_connection,
+              Arccore::UniqueArray2<Arccore::Integer>& allUVIndex,
+              Integer block_size,
+              Alien::Vector& vectorB,
+              Alien::Vector& vectorBB,
+              Alien::Vector& vectorX,
+              Alien::Vector& coordX,
+              Alien::Vector& coordY,
+              Alien::Vector& coordZ,
+              Alien::Matrix& matrixA) ;
 
   void _fillSystemCPU(Timer& pbuild_timer,
                       CellCellGroup& cell_cell_connection,
@@ -170,8 +188,13 @@ class AlienBenchModule : public ArcaneAlienBenchObject
   Arcane::random::MinstdRand m_generator;
   mutable Arcane::random::Uniform01<Arcane::random::MinstdRand> m_uniform;
 
+  // Distribution in scalar and block mode
   Alien::MatrixDistribution m_mdist;
   Alien::VectorDistribution m_vdist;
+
+  // Distribution in vector mode
+  Alien::MatrixDistribution m_vmdist;
+  Alien::VectorDistribution m_vvdist;
 
   bool                           m_use_accelerator       = false ;
   bool                           m_with_usm              = false ;

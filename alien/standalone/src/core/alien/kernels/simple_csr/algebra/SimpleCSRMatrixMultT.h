@@ -103,6 +103,49 @@ void SimpleCSRMatrixMultT<ValueT>::mult(const UniqueArray<Real>& x, UniqueArray<
 
 
 template <typename ValueT>
+void SimpleCSRMatrixMultT<ValueT>::lowerRecv(const VectorType& x_impl, VectorType& y_impl) const
+{
+  Integer alloc_size = m_matrix_impl.m_local_size + m_matrix_impl.m_ghost_size;
+  y_impl.resize(alloc_size);
+
+  Real* x_ptr = const_cast<Real*>(x_impl.getDataPtr());
+  Real* y_ptr = y_impl.getDataPtr();
+
+  const Integer block_size = m_matrix_impl.blockSize();
+
+  SendRecvOp<Real> op(x_ptr,
+                      m_matrix_impl.m_matrix_dist_info.m_send_info,
+                      m_matrix_impl.m_send_policy,
+                      y_ptr,
+                      m_matrix_impl.m_matrix_dist_info.m_recv_info,
+                      m_matrix_impl.m_recv_policy,
+                      m_matrix_impl.m_parallel_mng,
+                      m_matrix_impl.m_trace,
+                      block_size);
+  op.lowerRecv();
+}
+
+template <typename ValueT>
+void SimpleCSRMatrixMultT<ValueT>::upperSend(const VectorType& x_impl, VectorType& y_impl) const
+{
+  Real* x_ptr = const_cast<Real*>(x_impl.getDataPtr());
+  Real* y_ptr = y_impl.getDataPtr();
+
+  const Integer block_size = m_matrix_impl.blockSize();
+
+  SendRecvOp<Real> op(x_ptr,
+                      m_matrix_impl.m_matrix_dist_info.m_send_info,
+                      m_matrix_impl.m_send_policy,
+                      y_ptr,
+                      m_matrix_impl.m_matrix_dist_info.m_recv_info,
+                      m_matrix_impl.m_recv_policy,
+                      m_matrix_impl.m_parallel_mng,
+                      m_matrix_impl.m_trace,
+                      block_size);
+  op.upperSend();
+}
+
+template <typename ValueT>
 void SimpleCSRMatrixMultT<ValueT>::lowerUpperSynchronize(const VectorType& x_impl, VectorType& y_impl) const
 {
   Real* x_ptr = const_cast<Real*>(x_impl.getDataPtr());
@@ -126,6 +169,45 @@ void SimpleCSRMatrixMultT<ValueT>::lowerUpperSynchronize(const VectorType& x_imp
 
 
 template <typename ValueT>
+void SimpleCSRMatrixMultT<ValueT>::upperRecv(const VectorType& x_impl, VectorType& y_impl) const
+{
+  Integer alloc_size = m_matrix_impl.m_local_size + m_matrix_impl.m_ghost_size;
+  y_impl.resize(alloc_size);
+  Real* x_ptr = const_cast<Real*>(x_impl.getDataPtr());
+  Real* y_ptr = y_impl.getDataPtr();
+  const Integer block_size = m_matrix_impl.blockSize();
+
+  SendRecvOp<Real> op(x_ptr,
+                      m_matrix_impl.m_matrix_dist_info.m_send_info,
+                      m_matrix_impl.m_send_policy,
+                      y_ptr,
+                      m_matrix_impl.m_matrix_dist_info.m_recv_info,
+                      m_matrix_impl.m_recv_policy,
+                      m_matrix_impl.m_parallel_mng,
+                      m_matrix_impl.m_trace,
+                      block_size);
+  op.upperRecv();
+}
+template <typename ValueT>
+void SimpleCSRMatrixMultT<ValueT>::lowerSend(const VectorType& x_impl, VectorType& y_impl) const
+{
+  Real* x_ptr = const_cast<Real*>(x_impl.getDataPtr());
+  Real* y_ptr = y_impl.getDataPtr();
+  const Integer block_size = m_matrix_impl.blockSize();
+
+  SendRecvOp<Real> op(x_ptr,
+                      m_matrix_impl.m_matrix_dist_info.m_send_info,
+                      m_matrix_impl.m_send_policy,
+                      y_ptr,
+                      m_matrix_impl.m_matrix_dist_info.m_recv_info,
+                      m_matrix_impl.m_recv_policy,
+                      m_matrix_impl.m_parallel_mng,
+                      m_matrix_impl.m_trace,
+                      block_size);
+  op.lowerSend();
+}
+
+template <typename ValueT>
 void SimpleCSRMatrixMultT<ValueT>::upperLowerSynchronize(const VectorType& x_impl, VectorType& y_impl) const
 {
   Real* x_ptr = const_cast<Real*>(x_impl.getDataPtr());
@@ -144,6 +226,7 @@ void SimpleCSRMatrixMultT<ValueT>::upperLowerSynchronize(const VectorType& x_imp
   op.upperRecv();
   op.lowerSend();
 }
+
 /*---------------------------------------------------------------------------*/
 
 template <typename ValueT>

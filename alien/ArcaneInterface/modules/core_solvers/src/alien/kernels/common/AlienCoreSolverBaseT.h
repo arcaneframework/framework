@@ -361,6 +361,8 @@ class AlienCoreSolverBaseT
           if(this->traceMng()) this->traceMng()->info()<<"ILU0 PRECONDITIONER";
           typedef Alien::ILU0Preconditioner<AlgebraType> PrecondType ;
           PrecondType precond{alg,matrixA,traceMng()} ;
+          precond.setParameter("bjacobi",      m_options->ilu0Bjacobi()) ;
+          precond.setParameter("shift-factor", m_options->ilu0ShiftFactor()) ;
           {
             Alien::StdTimer::Sentry ts(m_timer,"PrecSetUp");
             precond.init() ;
@@ -381,6 +383,8 @@ class AlienCoreSolverBaseT
           precond.setParameter("nb-factor-iter",m_options->filuFactorNiter()) ;
           precond.setParameter("nb-solver-iter",m_options->filuSolverNiter()) ;
           precond.setParameter("tol",           m_options->filuTol()) ;
+          precond.setParameter("bjacobi",       m_options->ilu0Bjacobi()) ;
+          precond.setParameter("shift-factor",  m_options->ilu0ShiftFactor()) ;
           {
             Alien::StdTimer::Sentry ts(m_timer,"PrecSetUp");
             precond.init() ;
@@ -522,6 +526,8 @@ class AlienCoreSolverBaseT
                 relax_solver.setParameter("nb-factor-iter",m_options->filuFactorNiter()) ;
                 relax_solver.setParameter("nb-solver-iter",m_options->filuSolverNiter()) ;
                 relax_solver.setParameter("tol",           m_options->filuTol()) ;
+                relax_solver.setParameter("bjacobi",       m_options->ilu0Bjacobi()) ;
+                relax_solver.setParameter("shift-factor",  m_options->ilu0ShiftFactor()) ;
                 run(relax_solver) ;
               }
               break;
@@ -533,6 +539,8 @@ class AlienCoreSolverBaseT
                 if constexpr (MatrixType::on_host_only)
                 {
                   auto relax_solver     = RelaxSolverType{alg,matrixA} ;
+                  relax_solver.setParameter("bjacobi",       m_options->ilu0Bjacobi()) ;
+                  relax_solver.setParameter("shift-factor",  m_options->ilu0ShiftFactor()) ;
                   run(relax_solver) ;
                 }
               }

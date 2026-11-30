@@ -75,9 +75,15 @@ class ALIEN_EXPORT BEllPackStructInfo
     return nbBlocks(nrows) * ellpack_size;
   }
 
-  static void computeBlockRowOffset(std::vector<int>& block_row_offset,
-                                    std::size_t nrows,
-                                    int const* kcol);
+  static std::size_t  computeBlockRowOffset(std::vector<int>& block_row_offset,
+                                            std::size_t nrows,
+                                            int const* kcol);
+
+
+  BEllPackStructInfo(std::size_t nrows,
+                     std::size_t nnz,
+                     std::size_t block_nrows,
+                     std::size_t block_nnz) ;
 
   BEllPackStructInfo(std::size_t nrows,
                      int const* kcol,
@@ -115,6 +121,17 @@ class ALIEN_EXPORT BEllPackStructInfo
     return m_h_local_row_size;
   }
 
+  void computeSubProfile( ConstArrayView<Integer> parent_lid,
+                          ConstArrayView<Integer> old2new_uid,
+                          Integer parent_nrow,
+                          ConstArrayView<Integer> parent_kcol,
+                          ConstArrayView<Integer> parent_cols,
+                          ConstArrayView<Integer> filter,
+                          ConstArrayView<Integer> new_offset,
+                          Integer my_rank);
+
+  Integer computeRowSizes(ArrayView<Integer> sizes, Integer block_size=1) const;
+
   void computeUpperDiagOffset() const
   {
   }
@@ -147,6 +164,7 @@ class ALIEN_EXPORT BEllPackStructInfo
     return m_max_row_size;
   }
 
+  template <typename ValueT> friend class SYCLBEllPackMatrix ;
 
  protected:
   // clang-format off
