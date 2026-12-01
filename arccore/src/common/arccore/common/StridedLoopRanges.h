@@ -111,7 +111,7 @@ class StridedLoopRanges
 /*---------------------------------------------------------------------------*/
 
 template <typename LoopBoundType> ARCCORE_HOST_DEVICE LoopBoundType::LoopIndexType
-arcaneGetLoopIndexCudaHip(StridedLoopRanges<LoopBoundType> loop_bounds, Int32 index)
+arcaneGetLoopIndexCudaHip(StridedLoopRanges<LoopBoundType> loop_bounds, typename LoopBoundType::ExtentIndexType index)
 {
   return arcaneGetLoopIndexCudaHip(loop_bounds.originalLoop(), index);
 }

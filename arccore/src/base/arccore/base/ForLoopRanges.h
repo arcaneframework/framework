@@ -96,7 +96,7 @@ class SimpleForLoopRanges
   template <Int32 I> constexpr ExtentIndexType upperBound() const { return m_bounds.template constExtent<I>(); }
   template <Int32 I> constexpr ExtentIndexType extent() const { return m_bounds.template constExtent<I>(); }
   constexpr Int64 nbElement() const { return m_bounds.nbElement(); }
-  constexpr MDIndexType getIndices(Int32 i) const { return m_bounds.getIndices(i); }
+  constexpr MDIndexType getIndices(ExtentIndexType i) const { return m_bounds.getIndices(i); }
 
  private:
 
@@ -160,7 +160,7 @@ class ComplexForLoopRanges
   template <Int32 I> constexpr Int32 upperBound() const { return m_lower_bounds[I] + m_extents.template constExtent<I>(); }
   template <Int32 I> constexpr Int32 extent() const { return m_extents.template constExtent<I>(); }
   constexpr Int64 nbElement() const { return m_extents.nbElement(); }
-  constexpr MDIndexType getIndices(Int32 i) const
+  constexpr MDIndexType getIndices(ExtentIndexType i) const
   {
     auto x = m_extents.getIndices(i);
     x.add(m_lower_bounds);

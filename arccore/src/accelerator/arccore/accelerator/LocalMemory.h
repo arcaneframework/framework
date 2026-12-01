@@ -138,13 +138,13 @@ class LocalMemoryKernelRemainingArg
 
 #if defined(ARCCORE_COMPILING_CUDA_OR_HIP)
   template <typename T, Int32 Extent> static ARCCORE_DEVICE void
-  execWorkItemAtBeginForCudaHip(LocalMemory<T, Extent>& local_memory, Int32)
+  execWorkItemAtBeginForCudaHip(LocalMemory<T, Extent>& local_memory, Int64)
   {
     std::byte* begin = Impl::_getAcceleratorSharedMemory() + local_memory.m_offset;
     local_memory.m_ptr = reinterpret_cast<T*>(begin);
   }
   template <typename T, Int32 Extent> static ARCCORE_DEVICE void
-  execWorkItemAtEndForCudaHip(LocalMemory<T, Extent>&, Int32)
+  execWorkItemAtEndForCudaHip(LocalMemory<T, Extent>&, Int64)
   {
   }
 #endif

@@ -67,14 +67,14 @@ class CudaHipKernelRemainingArgsHelper
 
   //! Applies the functors of additional arguments at the beginning of the kernel
   template <typename... RemainingArgs> static inline ARCCORE_DEVICE void
-  applyAtBegin(Int32 index, RemainingArgs&... remaining_args)
+  applyAtBegin(Int64 index, RemainingArgs&... remaining_args)
   {
     (_doOneAtBegin(index, remaining_args), ...);
   }
 
   //! Applies the functors of additional arguments at the end of the kernel
   template <typename... RemainingArgs> static inline ARCCORE_DEVICE void
-  applyAtEnd(Int32 index, RemainingArgs&... remaining_args)
+  applyAtEnd(Int64 index, RemainingArgs&... remaining_args)
   {
     (_doOneAtEnd(index, remaining_args), ...);
   }
@@ -90,13 +90,13 @@ class CudaHipKernelRemainingArgsHelper
  private:
 
   template <typename OneArg> static inline ARCCORE_DEVICE void
-  _doOneAtBegin(Int32 index, OneArg& one_arg)
+  _doOneAtBegin(Int64 index, OneArg& one_arg)
   {
     using HandlerType = OneArg::RemainingArgHandlerType;
     HandlerType::execWorkItemAtBeginForCudaHip(one_arg, index);
   }
   template <typename OneArg> static inline ARCCORE_DEVICE void
-  _doOneAtEnd(Int32 index, OneArg& one_arg)
+  _doOneAtEnd(Int64 index, OneArg& one_arg)
   {
     using HandlerType = OneArg::RemainingArgHandlerType;
     HandlerType::execWorkItemAtEndForCudaHip(one_arg, index);
