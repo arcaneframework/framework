@@ -70,7 +70,7 @@ jobs:
           wget https://repo.radeon.com/amdgpu-install/${{ matrix.rocm-version }}/ubuntu/${{ matrix.ubuntu-name }}/${{ matrix.amdgpu-package }}
           sudo apt install -y ./${{ matrix.amdgpu-package }}
           sudo apt-get update
-          sudo apt-get install -y rocm-hip-runtime-dev rocprim-dev hipcub-dev roctracer-dev rocm-core
+          sudo apt-get install -y rocm-hip-runtime-dev hipcub-dev roctracer-dev rocm-core
           find /opt/rocm
 
       - name: 'Display environment after setup'
