@@ -321,7 +321,7 @@ class GenericFilteringIf
       s._allocateTemporaryStorage(temp_storage_size);
       nb_out_ptr = s._getDeviceNbOutPointer();
       ARCCORE_CHECK_HIP(rocprim::select(s.m_algo_storage.address(), temp_storage_size, input_iter, output_iter,
-                                        nb_out_ptr, nb_item, select_lambda, 0));
+                                        nb_out_ptr, nb_item, select_lambda, stream));
       s._copyDeviceNbOutToHostNbOut();
     } break;
 #endif
