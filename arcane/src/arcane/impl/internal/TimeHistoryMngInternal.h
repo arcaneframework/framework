@@ -411,6 +411,7 @@ class TimeHistoryMngInternal
   , m_is_shrink_active(false)
   , m_is_dump_active(true)
   , m_io_master_write_only(false)
+  , m_need_comm(false)
   , m_th_meta_data(VariableBuildInfo(m_variable_mng, "TimeHistoryMngMetaData"))
   , m_th_global_time(VariableBuildInfo(m_variable_mng, "TimeHistoryMngGlobalTime"))
   , m_properties(properties)
@@ -420,7 +421,14 @@ class TimeHistoryMngInternal
 
     // Seul le sous-domaine maître des IO rend actif les time history.
     IParallelReplication* pr = m_parallel_mng->replication();
-    m_is_master_io = (pr->hasReplication()) ? pr->isMasterRank() : m_parallel_mng->isMasterIO();
+    if(pr->hasReplication()) {
+      m_is_master_io = (pr->isMasterRank() && m_parallel_mng->isMasterIO());
+      m_is_master_io_of_sd = pr->isMasterRank();
+    }
+    else{
+      m_is_master_io = m_parallel_mng->isMasterIO();
+      m_is_master_io_of_sd = true;
+    }
   }
 
   ~TimeHistoryMngInternal() override
@@ -492,6 +500,7 @@ class TimeHistoryMngInternal
   bool isDumpActive() const override { return m_is_dump_active; }
   void setDumpActive(bool is_active) override { m_is_dump_active = is_active; }
   bool isMasterIO() override { return m_is_master_io; }
+  bool isMasterIOOfSubDomain() override { return m_is_master_io_of_sd; }
   bool isNonIOMasterCurvesEnabled() override { return m_enable_non_io_master_curves; }
   bool isIOMasterWriteOnly() override { return m_io_master_write_only; }
   void setIOMasterWriteOnly(bool is_active) override { m_io_master_write_only = is_active; }
@@ -558,11 +567,13 @@ class TimeHistoryMngInternal
   Directory m_directory;
 
   bool m_is_master_io; //!< True si je suis le gestionnaire actif
+  bool m_is_master_io_of_sd; //!< True si je suis le gestionnaire actif
   bool m_enable_non_io_master_curves; //!< Indique si l'ecriture  de courbes par des procs non io_master est possible
   bool m_is_active; //!< Indique si le service est actif.
   bool m_is_shrink_active; //!< Indique si la compression de l'historique est active
   bool m_is_dump_active; //!< Indique si les dump sont actifs
   bool m_io_master_write_only; //!< Indique si les writers doivent être appelé par tous les processus.
+  bool m_need_comm;
 
   String m_output_path;
   ObserverPool m_observer_pool;

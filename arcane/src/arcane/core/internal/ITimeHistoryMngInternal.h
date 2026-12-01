@@ -238,6 +238,7 @@ class ARCANE_CORE_EXPORT ITimeHistoryMngInternal
    * @return True si nous sommes l'écrivain.
    */
   virtual bool isMasterIO() = 0;
+  virtual bool isMasterIOOfSubDomain() = 0;
   /*!
    * \brief Méthode permettant de savoir si tous les processus peuvent avoir un historique de valeurs.
    */

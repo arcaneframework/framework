@@ -229,7 +229,7 @@ class TimeHistoryMng2
  private:
 
   Ref<ITimeHistoryMngInternal> m_internal;
-  Ref<ITimeHistoryAdder> m_adder;
+  //Ref<ITimeHistoryAdder> m_adder;
 };
 
 /*---------------------------------------------------------------------------*/
@@ -241,7 +241,7 @@ TimeHistoryMng2(const ModuleBuildInfo& mb, bool add_entry_points)
 , CommonVariables(this)
 , m_internal(makeRef(new TimeHistoryMngInternal(subDomain()->variableMng(),
                                                 makeRef(new Properties(subDomain()->propertyMng(), "ArcaneTimeHistoryProperties")))))
-, m_adder(makeRef(new GlobalTimeHistoryAdder(this)))
+//, m_adder(makeRef(new GlobalTimeHistoryAdder(this)))
 {
   if (add_entry_points) {
     addEntryPoint(this, "ArcaneTimeHistoryBegin", &TimeHistoryMng2::timeHistoryBegin,
@@ -300,7 +300,7 @@ timeHistoryBegin()
     int th_step = subDomain()->caseOptionsMain()->writeHistoryPeriod();
     if (th_step != 0) {
       if ((globalIteration() % th_step) == 0)
-        if (parallelMng()->isMasterIO() || m_internal->isNonIOMasterCurvesEnabled())
+        if (parallelMng()->isMasterIO() || (m_internal->isNonIOMasterCurvesEnabled() && m_internal->isMasterIOOfSubDomain()))
           force_print_thm = true;
     }
     if (subDomain()->applicationInfo().isDebug())
@@ -328,7 +328,7 @@ timeHistoryInit()
   //warning() << "timeHistoryInit " << m_global_time() << " " << m_global_times.size();
 
   info(4) << "TimeHistory is MasterIO ? " << m_internal->isMasterIO();
-  if (!m_internal->isMasterIO() && !m_internal->isNonIOMasterCurvesEnabled())
+  if (!m_internal->isMasterIO() && (!m_internal->isNonIOMasterCurvesEnabled() || !m_internal->isMasterIOOfSubDomain()))
     return;
   m_internal->editOutputPath(Directory(subDomain()->exportDirectory(), "courbes"));
   m_internal->addObservers(subDomain()->propertyMng());
@@ -338,7 +338,6 @@ timeHistoryInit()
     m_internal->addCurveWriter(makeRef(gnuplot_curve_writer));
   }
 
-  if (m_internal->isMasterIO() || m_internal->isNonIOMasterCurvesEnabled()) {
     ServiceBuilder<ITimeHistoryCurveWriter2> builder(subDomain());
     auto writers = builder.createAllInstances();
     for (auto& wr_ref : writers) {
@@ -347,7 +346,6 @@ timeHistoryInit()
         info() << "FOUND CURVE SERVICE (V2)!";
         m_internal->addCurveWriter(wr_ref);
       }
-    }
   }
 }
 
@@ -366,7 +364,7 @@ addCurveWriter(ITimeHistoryCurveWriter2* writer)
 void TimeHistoryMng2::
 timeHistoryContinueInit()
 {
-  if (m_internal->isMasterIO() || m_internal->isNonIOMasterCurvesEnabled())
+  if (m_internal->isMasterIO() || (m_internal->isNonIOMasterCurvesEnabled() && m_internal->isMasterIOOfSubDomain()))
     m_internal->readVariables(subDomain()->meshMng(), subDomain()->defaultMesh());
 }
 
