@@ -18,6 +18,9 @@ target_link_libraries(arccore_accelerator_hip_runtime PRIVATE
   arccore_common
   arccore_hip_compile_flags
 )
+if (CMAKE_HIP_PLATFORM STREQUAL "nvidia")
+  target_link_libraries(arccore_accelerator_hip_runtime PRIVATE CUDA::cudart CUDA::cuda_driver)
+endif()
 
 # ----------------------------------------------------------------------------
 # ----------------------------------------------------------------------------

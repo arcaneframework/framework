@@ -198,6 +198,19 @@ cmake -DCMAKE_PREFIX_PATH="/opt/rocm;/opt/rocm/hip" \
 ...
 ~~~
 
+It is also possible to use HIP on NVIDIA GPUs. This requires CMake 3.28 or
+later, a HIP installation for this platform (with `hipconfig` in the `PATH`)
+and version 3.4 or later of hipCUB. In that case, the HIP compiler is `nvcc`
+and you must specify the platform via the CMake variable `CMAKE_HIP_PLATFORM`:
+
+~~~{.sh}
+cmake -DARCANE_ACCELERATOR_MODE=ROCMHIP \
+-DCMAKE_HIP_PLATFORM=nvidia \
+-DCMAKE_HIP_COMPILER=/usr/local/cuda-12/bin/nvcc \
+-DCMAKE_HIP_ARCHITECTURES=80 \
+...
+~~~
+
 ### Documentation generation
 
 <details>

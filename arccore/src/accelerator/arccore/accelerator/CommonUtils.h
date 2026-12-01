@@ -23,6 +23,9 @@
 
 #if defined(ARCCORE_COMPILING_HIP)
 #include <hipcub/hipcub.hpp>
+#if defined(__HIP_PLATFORM_NVIDIA__) && (HIPCUB_VERSION < 300400)
+#error "HIP on NVIDIA GPUs requires hipCUB 3.4 or later"
+#endif
 #endif
 #if defined(ARCCORE_COMPILING_CUDA)
 #include <cub/cub.cuh>

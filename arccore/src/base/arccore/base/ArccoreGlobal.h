@@ -163,7 +163,8 @@ typedef ARCCORE_TYPE_INT64 Int64;
 //! \deprecated
 #define ARCANE_COMPILING_CUDA
 #endif
-#if defined(ARCCORE_HAS_HIP) && defined(__HIP__)
+// With HIP on NVIDIA GPUs, the HIP sources are compiled by a CUDA compiler
+#if defined(ARCCORE_HAS_HIP) && (defined(__HIP__) || defined(__CUDACC__))
 
 /*!
  * \brief Macro to indicate that %Arcane is compiled with support
