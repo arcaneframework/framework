@@ -207,14 +207,14 @@ class GenericFilteringFlag
       // First call to determine the size for allocation
       hipStream_t stream = AcceleratorUtils::toHipNativeStream(queue);
       int* nb_out_ptr = nullptr;
-      ARCCORE_CHECK_HIP(rocprim::select(nullptr, temp_storage_size, input_data, flag_data, output_data,
-                                        nb_out_ptr, nb_item, stream));
+      ARCCORE_CHECK_HIP(::hipcub::DeviceSelect::Flagged(nullptr, temp_storage_size,
+                                                        input_data, flag_data, output_data, nb_out_ptr, nb_item, stream));
 
       s._allocateTemporaryStorage(temp_storage_size);
       nb_out_ptr = s._getDeviceNbOutPointer();
 
-      ARCCORE_CHECK_HIP(rocprim::select(s.m_algo_storage.address(), temp_storage_size, input_data, flag_data, output_data,
-                                        nb_out_ptr, nb_item, stream));
+      ARCCORE_CHECK_HIP(::hipcub::DeviceSelect::Flagged(s.m_algo_storage.address(), temp_storage_size,
+                                                        input_data, flag_data, output_data, nb_out_ptr, nb_item, stream));
       s._copyDeviceNbOutToHostNbOut();
     } break;
 #endif
@@ -313,15 +313,30 @@ class GenericFilteringIf
       // First call to determine the size for allocation
       hipStream_t stream = Impl::HipUtils::toNativeStream(queue);
       int* nb_out_ptr = nullptr;
-      // NOTE: there is no specific in-place 'select' version.
-      // It is possible that \a input_iter and \a output_iter
-      // have the same value.
-      ARCCORE_CHECK_HIP(rocprim::select(nullptr, temp_storage_size, input_iter, output_iter,
-                                        nb_out_ptr, nb_item, select_lambda, stream));
+      // NOTE: the in-place version is only available since hipCUB 3.4 (ROCm 6.4).
+      // Before this version, the back-end is rocPRIM and it is possible
+      // that \a input_iter and \a output_iter have the same value.
+      constexpr bool use_in_place = InPlace && (HIPCUB_VERSION >= 300400);
+      if constexpr (use_in_place)
+        ARCCORE_CHECK_HIP(::hipcub::DeviceSelect::If(nullptr, temp_storage_size,
+                                                     input_iter, nb_out_ptr, nb_item,
+                                                     select_lambda, stream));
+      else
+        ARCCORE_CHECK_HIP(::hipcub::DeviceSelect::If(nullptr, temp_storage_size,
+                                                     input_iter, output_iter, nb_out_ptr, nb_item,
+                                                     select_lambda, stream));
+
       s._allocateTemporaryStorage(temp_storage_size);
       nb_out_ptr = s._getDeviceNbOutPointer();
-      ARCCORE_CHECK_HIP(rocprim::select(s.m_algo_storage.address(), temp_storage_size, input_iter, output_iter,
-                                        nb_out_ptr, nb_item, select_lambda, stream));
+      if constexpr (use_in_place)
+        ARCCORE_CHECK_HIP(::hipcub::DeviceSelect::If(s.m_algo_storage.address(), temp_storage_size,
+                                                     input_iter, nb_out_ptr, nb_item,
+                                                     select_lambda, stream));
+      else
+        ARCCORE_CHECK_HIP(::hipcub::DeviceSelect::If(s.m_algo_storage.address(), temp_storage_size,
+                                                     input_iter, output_iter, nb_out_ptr, nb_item,
+                                                     select_lambda, stream));
+
       s._copyDeviceNbOutToHostNbOut();
     } break;
 #endif

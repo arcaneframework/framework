@@ -112,13 +112,15 @@ class GenericSorterMergeSort
       size_t temp_storage_size = 0;
       hipStream_t stream = Impl::HipUtils::toNativeStream(&queue);
       // First call to know the size for allocation
-      ARCCORE_CHECK_HIP(rocprim::merge_sort(nullptr, temp_storage_size, input_iter, output_iter,
-                                            nb_item, compare_lambda, stream));
+      ARCCORE_CHECK_HIP(::hipcub::DeviceMergeSort::SortKeysCopy(nullptr, temp_storage_size,
+                                                                input_iter, output_iter, nb_item,
+                                                                compare_lambda, stream));
 
       s.m_algo_storage.allocate(temp_storage_size);
 
-      ARCCORE_CHECK_HIP(rocprim::merge_sort(s.m_algo_storage.address(), temp_storage_size, input_iter, output_iter,
-                                            nb_item, compare_lambda, stream));
+      ARCCORE_CHECK_HIP(::hipcub::DeviceMergeSort::SortKeysCopy(s.m_algo_storage.address(), temp_storage_size,
+                                                                input_iter, output_iter, nb_item,
+                                                                compare_lambda, stream));
     } break;
 #endif
 #if defined(ARCCORE_COMPILING_SYCL)

@@ -84,18 +84,18 @@ class ScannerImpl
       // First call to determine size for allocation
       hipStream_t stream = Impl::HipUtils::toNativeStream(&m_queue);
       if constexpr (IsExclusive)
-        ARCCORE_CHECK_HIP(rocprim::exclusive_scan(nullptr, temp_storage_size, input_data, output_data,
-                                                  init_value, nb_item, op, stream));
+        ARCCORE_CHECK_HIP(::hipcub::DeviceScan::ExclusiveScan(nullptr, temp_storage_size,
+                                                              input_data, output_data, op, init_value, nb_item, stream));
       else
-        ARCCORE_CHECK_HIP(rocprim::inclusive_scan(nullptr, temp_storage_size, input_data, output_data,
-                                                  nb_item, op, stream));
+        ARCCORE_CHECK_HIP(::hipcub::DeviceScan::InclusiveScan(nullptr, temp_storage_size,
+                                                              input_data, output_data, op, nb_item, stream));
       void* temp_storage = m_storage.allocate(temp_storage_size);
       if constexpr (IsExclusive)
-        ARCCORE_CHECK_HIP(rocprim::exclusive_scan(temp_storage, temp_storage_size, input_data, output_data,
-                                                  init_value, nb_item, op, stream));
+        ARCCORE_CHECK_HIP(::hipcub::DeviceScan::ExclusiveScan(temp_storage, temp_storage_size,
+                                                              input_data, output_data, op, init_value, nb_item, stream));
       else
-        ARCCORE_CHECK_HIP(rocprim::inclusive_scan(temp_storage, temp_storage_size, input_data, output_data,
-                                                  nb_item, op, stream));
+        ARCCORE_CHECK_HIP(::hipcub::DeviceScan::InclusiveScan(temp_storage, temp_storage_size,
+                                                              input_data, output_data, op, nb_item, stream));
     } break;
 #endif
 #if defined(ARCCORE_COMPILING_SYCL)

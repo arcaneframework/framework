@@ -569,9 +569,9 @@ enumeration. For example:
 
 %Arcane offers several classes for performing more advanced algorithms. On the
 accelerator, these algorithms generally use libraries provided by the
-constructor ([CUB](https://nvidia.github.io/cccl/cub/index.html) for NVIDIA
-and [rocprim](https://rocm.docs.amd.com/projects/rocPRIM/en/develop/reference/reference.html)
-for AMD). The algorithms proposed by %Arcane therefore have the same limitations
+constructor ([CUB](https://nvidia.github.io/cccl/cub/index.html) for CUDA
+and [hipCUB](https://rocm.docs.amd.com/projects/hipCUB/en/latest/index.html)
+for ROCM/HIP). The algorithms proposed by %Arcane therefore have the same limitations
 as the underlying constructor implementation.
 
 The available classes are:

@@ -22,7 +22,7 @@
 #include "arccore/accelerator/AcceleratorUtils.h"
 
 #if defined(ARCCORE_COMPILING_HIP)
-#include <rocprim/rocprim.hpp>
+#include <hipcub/hipcub.hpp>
 #endif
 #if defined(ARCCORE_COMPILING_CUDA)
 #include <cub/cub.cuh>

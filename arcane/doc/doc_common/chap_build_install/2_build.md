@@ -179,7 +179,8 @@ The minimum required ROCM version is 6.3.
 Older versions may compile but they are not tested.
 
 To compile for AMD GPUs (such as the MI100 or MI250 GPUs), you must first
-install the [ROCM](https://docs.amd.com/) library. When configuring %Arcane, you
+install the [ROCM](https://docs.amd.com/) library, including
+[hipCUB](https://github.com/ROCm/hipCUB). When configuring %Arcane, you
 must specify `-DARCANE_ACCELERATOR_MODE=ROCMHIP`.
 
 For example, if ROCM is installed in `/opt/rocm` and you wish to compile for the
