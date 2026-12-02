@@ -156,14 +156,15 @@ class GenericReducerIf
       hipStream_t stream = Impl::HipUtils::toNativeStream(queue);
       DataType* reduced_value_ptr = nullptr;
       // First call to determine the size for allocation
-      ARCCORE_CHECK_HIP(rocprim::reduce(nullptr, temp_storage_size, input_iter, reduced_value_ptr, init_value,
-                                        nb_item, reduce_op, stream));
+      ARCCORE_CHECK_HIP(::hipcub::DeviceReduce::Reduce(nullptr, temp_storage_size, input_iter, reduced_value_ptr,
+                                                       nb_item, reduce_op, init_value, stream));
 
       s.m_algo_storage.allocate(temp_storage_size);
       reduced_value_ptr = s.m_device_reduce_storage.allocate();
 
-      ARCCORE_CHECK_HIP(rocprim::reduce(s.m_algo_storage.address(), temp_storage_size, input_iter, reduced_value_ptr, init_value,
-                                        nb_item, reduce_op, stream));
+      ARCCORE_CHECK_HIP(::hipcub::DeviceReduce::Reduce(s.m_algo_storage.address(), temp_storage_size,
+                                                       input_iter, reduced_value_ptr, nb_item,
+                                                       reduce_op, init_value, stream));
       s.m_device_reduce_storage.copyToAsync(s.m_host_reduce_storage, queue);
     } break;
 #endif

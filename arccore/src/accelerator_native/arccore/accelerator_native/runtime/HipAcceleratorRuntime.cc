@@ -535,7 +535,8 @@ class HipRunnerRuntime
 #else
       auto rocm_memory_type = pa.memoryType;
 #endif
-      if (pa.isManaged)
+      // On NVIDIA GPUs, 'isManaged' is never set
+      if (pa.isManaged || rocm_memory_type == hipMemoryTypeManaged)
         mem_type = ePointerMemoryType::Managed;
       else if (rocm_memory_type == hipMemoryTypeHost)
         mem_type = ePointerMemoryType::Host;

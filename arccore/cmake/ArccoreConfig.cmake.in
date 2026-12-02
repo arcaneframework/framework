@@ -64,6 +64,7 @@ set(ARCCORE_HAS_SYCL "@ARCCORE_HAS_SYCL@" CACHE BOOL "Is Arccore compiled with S
 set(ARCCORE_CUDA_COMPILER_HINT "@CMAKE_CUDA_COMPILER@")
 set(ARCCORE_HIP_COMPILER_HINT "@CMAKE_HIP_COMPILER@")
 set(ARCCORE_HIP_DIR_HINT "@Hip_DIR@")
+set(ARCCORE_HIP_PLATFORM_HINT "@CMAKE_HIP_PLATFORM@")
 set(ARCCORE_DEFAULT_HIP_ARCHITECTURES "@CMAKE_HIP_ARCHITECTURES@" CACHE STRING "Default GPU architectures?" FORCE)
 set(ARCCORE_HAS_ACCELERATOR_API TRUE CACHE BOOL "True if Arccore has accelerator API" FORCE)
 
@@ -106,6 +107,10 @@ macro(arccore_internal_enable_hip)
       set(CMAKE_HIP_COMPILER "${ARCCORE_HIP_COMPILER_HINT}")
     endif()
     message(STATUS "ArccoreHIP: CMAKE_HIP_COMPILER = ${CMAKE_HIP_COMPILER}")
+    # Même plateforme (AMD ou NVIDIA) que celle utilisée pour compiler Arccore.
+    if(NOT CMAKE_HIP_PLATFORM AND ARCCORE_HIP_PLATFORM_HINT)
+      set(CMAKE_HIP_PLATFORM "${ARCCORE_HIP_PLATFORM_HINT}")
+    endif()
 
     # Il faut au moins la version 3.21 de CMake pour HIP
     enable_language(HIP)
@@ -129,6 +134,10 @@ macro(arccore_internal_enable_hip)
     endif()
     find_package(Hip REQUIRED "${ARCCORE_HIP_DIR_HINT}")
     set(CMAKE_PREFIX_PATH ${_SAVED_CMAKE_PREFIX_PATH})
+    # Avec HIP sur GPU NVIDIA, les en-têtes de HIP appellent CUDA
+    if (CMAKE_HIP_PLATFORM STREQUAL "nvidia")
+      find_package(CUDAToolkit REQUIRED)
+    endif()
   else()
     message(FATAL_ERROR "Can not enable HIP because Arccore is not compiled with HIP support")
   endif()

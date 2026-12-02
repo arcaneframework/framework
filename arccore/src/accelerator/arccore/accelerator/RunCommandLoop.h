@@ -28,14 +28,14 @@ namespace Arcane
 
 template <int N, typename IndexType_>
 constexpr ARCCORE_HOST_DEVICE SimpleForLoopRanges<N, IndexType_>::LoopIndexType
-arcaneGetLoopIndexCudaHip(const SimpleForLoopRanges<N, IndexType_>& bounds, Int32 i)
+arcaneGetLoopIndexCudaHip(const SimpleForLoopRanges<N, IndexType_>& bounds, IndexType_ i)
 {
   return bounds.getIndices(i);
 }
 
 template <int N, typename IndexType_>
 constexpr ARCCORE_HOST_DEVICE ComplexForLoopRanges<N, IndexType_>::LoopIndexType
-arcaneGetLoopIndexCudaHip(const ComplexForLoopRanges<N, IndexType_>& bounds, Int32 i)
+arcaneGetLoopIndexCudaHip(const ComplexForLoopRanges<N, IndexType_>& bounds, IndexType_ i)
 {
   return bounds.getIndices(i);
 }
@@ -46,28 +46,28 @@ template <int N, typename IndexType_>
 SimpleForLoopRanges<N, IndexType_>::LoopIndexType
 arcaneGetLoopIndexSycl(const SimpleForLoopRanges<N, IndexType_>& bounds, sycl::nd_item<1> x)
 {
-  return bounds.getIndices(static_cast<Int32>(x.get_global_id(0)));
+  return bounds.getIndices(static_cast<IndexType_>(x.get_global_id(0)));
 }
 
 template <int N, typename IndexType_>
 ComplexForLoopRanges<N, IndexType_>::LoopIndexType
 arcaneGetLoopIndexSycl(const ComplexForLoopRanges<N, IndexType_>& bounds, sycl::nd_item<1> x)
 {
-  return bounds.getIndices(static_cast<Int32>(x.get_global_id(0)));
+  return bounds.getIndices(static_cast<IndexType_>(x.get_global_id(0)));
 }
 
 template <int N, typename IndexType_>
 SimpleForLoopRanges<N, IndexType_>::LoopIndexType
 arcaneGetLoopIndexSycl(const SimpleForLoopRanges<N, IndexType_>& bounds, sycl::id<1> x)
 {
-  return bounds.getIndices(static_cast<Int32>(x));
+  return bounds.getIndices(static_cast<IndexType_>(x));
 }
 
 template <int N, typename IndexType_>
 ComplexForLoopRanges<N, IndexType_>::LoopIndexType
 arcaneGetLoopIndexSycl(const ComplexForLoopRanges<N, IndexType_>& bounds, sycl::id<1> x)
 {
-  return bounds.getIndices(static_cast<Int32>(x));
+  return bounds.getIndices(static_cast<IndexType_>(x));
 }
 
 #endif
@@ -98,17 +98,19 @@ doDirectGPULambdaArrayBounds2(LoopBoundType bounds, Lambda func, RemainingArgs..
   auto privatizer = privatize(func);
   auto& body = privatizer.privateCopy();
 
-  Int32 i = blockDim.x * blockIdx.x + threadIdx.x;
+  // The index of the thread has the same type as the indexes of the loop
+  using IndexType = decltype(arcaneGetLoopIndexCudaHip(bounds, {}))::ExtentIndexType;
+  IndexType i = static_cast<IndexType>(blockDim.x) * blockIdx.x + threadIdx.x;
 
   CudaHipKernelRemainingArgsHelper::applyAtBegin(i, remaining_args...);
   if constexpr (requires { bounds.nbStride(); }) {
     // Experimental test to use a stride of the grid size. The number of
     // strides is given by bounds.nbStride().
     Int32 nb_grid_stride = bounds.nbStride();
-    Int32 offset = blockDim.x * gridDim.x;
+    IndexType offset = static_cast<IndexType>(blockDim.x) * gridDim.x;
 #pragma unroll 4
     for (Int32 k = 0; k < nb_grid_stride; ++k) {
-      Int32 true_i = i + (offset * k);
+      IndexType true_i = i + (offset * k);
       if (true_i < bounds.nbOriginalElement()) {
         body(arcaneGetLoopIndexCudaHip(bounds, true_i), remaining_args...);
       }
@@ -133,6 +135,9 @@ doDirectGPULambdaArrayBounds2(LoopBoundType bounds, Lambda func, RemainingArgs..
 template <typename LoopBoundType, typename Lambda, typename... RemainingArgs>
 class DoDirectSYCLLambdaArrayBounds
 {
+  // The index of the thread has the same type as the indexes of the loop
+  using IndexType = LoopBoundType::ExtentIndexType;
+
  public:
 
   void operator()(sycl::nd_item<1> x, SmallSpan<std::byte> shared_memory,
@@ -141,7 +146,7 @@ class DoDirectSYCLLambdaArrayBounds
   {
     auto privatizer = privatize(func);
     auto& body = privatizer.privateCopy();
-    Int32 i = static_cast<Int32>(x.get_global_id(0));
+    IndexType i = static_cast<IndexType>(x.get_global_id(0));
     SyclKernelRemainingArgsHelper::applyAtBegin(x, shared_memory, remaining_args...);
     if (i < bounds.nbElement()) {
       // If possible, pass \a x as an argument
@@ -154,7 +159,7 @@ class DoDirectSYCLLambdaArrayBounds
     auto privatizer = privatize(func);
     auto& body = privatizer.privateCopy();
 
-    Int32 i = static_cast<Int32>(x);
+    IndexType i = static_cast<IndexType>(x);
     if (i < bounds.nbElement()) {
       body(arcaneGetLoopIndexSycl(bounds, i));
     }

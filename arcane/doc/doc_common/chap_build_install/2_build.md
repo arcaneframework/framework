@@ -179,7 +179,8 @@ The minimum required ROCM version is 6.3.
 Older versions may compile but they are not tested.
 
 To compile for AMD GPUs (such as the MI100 or MI250 GPUs), you must first
-install the [ROCM](https://docs.amd.com/) library. When configuring %Arcane, you
+install the [ROCM](https://docs.amd.com/) library, including
+[hipCUB](https://github.com/ROCm/hipCUB). When configuring %Arcane, you
 must specify `-DARCANE_ACCELERATOR_MODE=ROCMHIP`.
 
 For example, if ROCM is installed in `/opt/rocm` and you wish to compile for the
@@ -194,6 +195,19 @@ export CMAKE_HIP_COMPILER=/opt/rocm/hip/bin/hipcc
 cmake -DCMAKE_PREFIX_PATH="/opt/rocm;/opt/rocm/hip" \
 -DARCANE_ACCELERATOR_MODE=ROCMHIP \
 -DCMAKE_HIP_ARCHITECTURES=gfx90a \
+...
+~~~
+
+It is also possible to use HIP on NVIDIA GPUs. This requires CMake 3.28 or
+later, a HIP installation for this platform (with `hipconfig` in the `PATH`)
+and version 3.4 or later of hipCUB. In that case, the HIP compiler is `nvcc`
+and you must specify the platform via the CMake variable `CMAKE_HIP_PLATFORM`:
+
+~~~{.sh}
+cmake -DARCANE_ACCELERATOR_MODE=ROCMHIP \
+-DCMAKE_HIP_PLATFORM=nvidia \
+-DCMAKE_HIP_COMPILER=/usr/local/cuda-12/bin/nvcc \
+-DCMAKE_HIP_ARCHITECTURES=80 \
 ...
 ~~~
 

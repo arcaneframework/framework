@@ -114,14 +114,16 @@ class GenericPartitionerIf
       // First call to determine the size for allocation
       hipStream_t stream = Impl::HipUtils::toNativeStream(&queue);
       int* nb_list1_ptr = nullptr;
-      ARCCORE_CHECK_HIP(rocprim::partition(nullptr, temp_storage_size, input_iter, output_iter,
-                                           nb_list1_ptr, nb_item, select_lambda, stream));
+      ARCCORE_CHECK_HIP(::hipcub::DevicePartition::If(nullptr, temp_storage_size,
+                                                      input_iter, output_iter, nb_list1_ptr, nb_item,
+                                                      select_lambda, stream));
 
       s.m_algo_storage.allocate(temp_storage_size);
       nb_list1_ptr = s.m_device_nb_list1_storage.allocate();
 
-      ARCCORE_CHECK_HIP(rocprim::partition(s.m_algo_storage.address(), temp_storage_size, input_iter, output_iter,
-                                           nb_list1_ptr, nb_item, select_lambda, stream));
+      ARCCORE_CHECK_HIP(::hipcub::DevicePartition::If(s.m_algo_storage.address(), temp_storage_size,
+                                                      input_iter, output_iter, nb_list1_ptr, nb_item,
+                                                      select_lambda, stream));
       s.m_device_nb_list1_storage.copyToAsync(s.m_host_nb_list1_storage, queue);
     } break;
 #endif
@@ -267,17 +269,18 @@ class GenericPartitionerIf
       // First call to determine the size for allocation
       hipStream_t stream = Impl::HipUtils::toNativeStream(&queue);
       int* nb_list1_ptr = nullptr;
-      using namespace rocprim;
-      ARCCORE_CHECK_HIP(::rocprim::partition_three_way(nullptr, temp_storage_size, input_iter, first_output_iter,
-                                                       second_output_iter, unselected_iter,
-                                                       nb_list1_ptr, nb_item, select1_lambda, select2_lambda, stream));
+      ARCCORE_CHECK_HIP(::hipcub::DevicePartition::If(nullptr, temp_storage_size,
+                                                      input_iter, first_output_iter, second_output_iter,
+                                                      unselected_iter, nb_list1_ptr, nb_item,
+                                                      select1_lambda, select2_lambda, stream));
 
       s.m_algo_storage.allocate(temp_storage_size);
       nb_list1_ptr = s.m_device_nb_list1_storage.allocate();
 
-      ARCCORE_CHECK_HIP(partition_three_way(s.m_algo_storage.address(), temp_storage_size, input_iter, first_output_iter,
-                                            second_output_iter, unselected_iter, nb_list1_ptr, nb_item,
-                                            select1_lambda, select2_lambda, stream));
+      ARCCORE_CHECK_HIP(::hipcub::DevicePartition::If(s.m_algo_storage.address(), temp_storage_size,
+                                                      input_iter, first_output_iter, second_output_iter,
+                                                      unselected_iter, nb_list1_ptr, nb_item,
+                                                      select1_lambda, select2_lambda, stream));
       s.m_device_nb_list1_storage.copyToAsync(s.m_host_nb_list1_storage, queue);
     } break;
 #endif

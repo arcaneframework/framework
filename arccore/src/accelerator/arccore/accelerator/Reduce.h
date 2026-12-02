@@ -863,13 +863,13 @@ class Impl::HostDeviceReducerKernelRemainingArg
 
   template <typename DataType, typename ReduceFunctor>
   static ARCCORE_DEVICE void
-  execWorkItemAtBeginForCudaHip(HostDeviceReducer2<DataType, ReduceFunctor>&, Int32)
+  execWorkItemAtBeginForCudaHip(HostDeviceReducer2<DataType, ReduceFunctor>&, Int64)
   {
   }
 
   template <typename DataType, typename ReduceFunctor>
   static ARCCORE_DEVICE void
-  execWorkItemAtEndForCudaHip(HostDeviceReducer2<DataType, ReduceFunctor>& reducer, Int32)
+  execWorkItemAtEndForCudaHip(HostDeviceReducer2<DataType, ReduceFunctor>& reducer, Int64)
   {
     reducer._finalize();
   }

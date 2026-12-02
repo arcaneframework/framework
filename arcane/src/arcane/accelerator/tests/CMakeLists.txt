@@ -23,6 +23,11 @@ endif ()
 if (CMAKE_CUDA_COMPILER_ID STREQUAL Clang)
   set(DO_TEST_VIRTUAL FALSE)
 endif ()
+# With HIP on NVIDIA GPUs, CMake does not support the separable
+# compilation needed by these tests.
+if (CMAKE_HIP_PLATFORM STREQUAL "nvidia")
+  set(DO_TEST_VIRTUAL FALSE)
+endif ()
 message(STATUS "Check adding accelerator virtual method tests = ${DO_TEST_VIRTUAL}")
 if (DO_TEST_VIRTUAL)
   list(APPEND ACCELERATOR_FILES

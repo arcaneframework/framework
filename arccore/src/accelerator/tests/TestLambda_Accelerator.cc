@@ -128,11 +128,53 @@ _doTestLambda2(RunQueue queue)
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
+// Check a loop with more than 2^31 iterations
+void
+_doTestLambda3(RunQueue queue)
+{
+  // Only checked with CUDA and HIP: the multi-thread loops are converted
+  // to loops with 'Int32' indexes and, by default, the SYCL implementations
+  // assume that the indexes fit in an 'int'.
+  const eExecutionPolicy policy = queue.executionPolicy();
+  if (policy != eExecutionPolicy::CUDA && policy != eExecutionPolicy::HIP)
+    return;
+
+  const Int32 nb_check = 1000;
+  const Int64 nb_value = (static_cast<Int64>(1) << 31) + nb_check;
+  const Int64 first_check = nb_value - nb_check;
+
+  std::cout << " nb_value=" << nb_value << "\n";
+
+  // Contains the last indexes of the loop
+  NumArray<Int64, MDDim1> last_indexes(nb_check);
+  last_indexes.fill(0);
+
+  {
+    SmallSpan<Int64> last_indexes_view(last_indexes.to1DSmallSpan());
+    auto lambda1 = [=] ARCCORE_HOST_DEVICE(Int64 index) {
+      if (index >= first_check)
+        last_indexes_view[static_cast<Int32>(index - first_check)] = index;
+    };
+
+    RunCommand command = makeCommand(queue);
+    SimpleForLoopRanges<1, Int64> loop_range(nb_value);
+    launchRunCommand(command, loop_range, lambda1);
+  }
+
+  for (Int32 k = 0; k < nb_check; ++k) {
+    ASSERT_EQ(last_indexes[k], first_check + k) << " Index3=" << k;
+  }
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
 extern "C++" void
 _doTestLambda(RunQueue queue)
 {
   _doTestLambda1(queue);
   _doTestLambda2(queue);
+  _doTestLambda3(queue);
 }
 
 /*---------------------------------------------------------------------------*/
