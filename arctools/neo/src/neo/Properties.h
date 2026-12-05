@@ -317,6 +317,10 @@ class ArrayPropertyT : public PropertyBase
   explicit ArrayPropertyT(std::string name)
   : PropertyBase(std::move(name)) {}
 
+  bool isEmpty() const noexcept {
+    return m_data.empty();
+  }
+
   [[nodiscard]] std::size_t size() const noexcept { return m_data.size(); };
 
   void resize(int new_size) { m_data.resize(new_size); }
@@ -379,6 +383,10 @@ class MeshScalarPropertyT : public PropertyBase
 
   explicit MeshScalarPropertyT(std::string name)
   : PropertyBase(std::move(name)) {}
+
+  bool isEmpty() const noexcept{
+    return m_data.empty();
+  }
 
   /*!
    * @brief Fill a property (empty or not) with a scalar value, over an item_range.
@@ -529,13 +537,14 @@ class MeshArrayPropertyT : public PropertyBase
   int m_data_capacity = 0;
 
  public:
-
-
- public:
   MeshArrayPropertyT() = default;
 
   explicit MeshArrayPropertyT(std::string name)
   : PropertyBase(std::move(name)) {}
+
+  bool isEmpty() const noexcept {
+    return m_data.empty();
+  }
 
   /*!
   * @brief Resize an array property before a call to \a init. Resize must not be done before a call to \a append method.
@@ -921,6 +930,10 @@ class ItemLidsProperty : public PropertyBase
  public:
   explicit ItemLidsProperty(std::string const& name)
   : PropertyBase{ name } {};
+
+  bool isEmpty() const noexcept {
+    return m_uid2lid.empty();
+  }
 
   ItemRange append(std::vector<Neo::utils::Int64> const& uids);
 

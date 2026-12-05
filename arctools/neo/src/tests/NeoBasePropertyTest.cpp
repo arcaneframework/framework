@@ -36,6 +36,7 @@ TEST(NeoTestProperty, test_scalar_property) {
 TEST(NeoTestProperty, test_array_property) {
   Neo::ArrayPropertyT<Neo::utils::Int32> array_property{ "test_array_property" };
   EXPECT_EQ(array_property.name(), "test_array_property");
+  EXPECT_TRUE(array_property.isEmpty());
   array_property.reserve(10);
   EXPECT_EQ(array_property.size(), 0);
   array_property.resize(10);
@@ -84,6 +85,7 @@ TEST(NeoTestProperty, test_array_property_views) {
 TEST(NeoTestProperty, test_mesh_scalar_property) {
   Neo::MeshScalarPropertyT<Neo::utils::Int32> property{ "test_mesh_scalar_property" };
   EXPECT_EQ(property.name(), "test_mesh_scalar_property");
+  EXPECT_TRUE(property.isEmpty());
   std::vector<Neo::utils::Int32> values{ 1, 2, 3 };
   Neo::ItemRange item_range{ Neo::ItemLocalIds{ {}, 0, 3 } };
   EXPECT_TRUE(property.isInitializableFrom(item_range));
