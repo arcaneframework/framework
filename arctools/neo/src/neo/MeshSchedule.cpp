@@ -12,6 +12,7 @@
 /*---------------------------------------------------------------------------*/
 
 #include <stdexcept>
+#include <numeric>
 
 #include "Mesh.h"
 #include "Neo.h"
@@ -89,7 +90,8 @@ void Neo::Mesh::_scheduleAddConnectivity(Neo::Family& source_family, Neo::ItemRa
   // Neo::MeshKernel::OutProperty{ source_family, isolated_items_property_name }, // todo to remove isolated items
   [connected_item_uids{ std::move(connected_item_uids) },
    nb_connected_item_per_item{ std::move(nb_connected_item_per_item) },
-   source_items_wrapper, &source_family, &target_family, rank(m_rank),this](Neo::ItemLidsProperty const& source_family_lids_property,
+   source_items_wrapper, &source_family, &target_family, rank(m_rank),this, add_or_modify]
+                                                        (Neo::ItemLidsProperty const& source_family_lids_property,
                                                          Neo::ItemLidsProperty const& target_family_lids_property,
                                                          Neo::MeshArrayPropertyT<Neo::utils::Int32>& source2target) mutable {
     Neo::printer(rank) << "== Algorithm: register connectivity between " << source_family.m_name << "  and  " << target_family.m_name << Neo::endline;
@@ -107,6 +109,46 @@ void Neo::Mesh::_scheduleAddConnectivity(Neo::Family& source_family, Neo::ItemRa
       source2target.init(source_items, std::move(connected_item_lids));
     }
     else {
+      if (add_or_modify == ConnectivityOperation::ModifyAndAddToExisting && !source2target.isEmpty()) {
+        std::vector<utils::Int32> source_items_having_connection;
+        source_items_having_connection.reserve(source_items.size());
+        for (auto const item : source_items) {
+          if (item < source2target.size())
+            source_items_having_connection.push_back(item);
+        }
+        std::vector<int> nb_connected_item_new(nb_connected_item_per_item.size(),0);
+        auto item_index = 0;
+        for (auto const item : source_items_having_connection) {
+          nb_connected_item_new[item_index] += source2target[item].size();
+          nb_connected_item_new[item_index] += nb_connected_item_per_item[item_index];
+          ++item_index;
+        }
+        auto nb_connected_item_sum_new = std::accumulate(nb_connected_item_new.begin(),nb_connected_item_new.end(),0);
+        std::vector<utils::Int32> connected_items_lids_new;
+        connected_items_lids_new.reserve(nb_connected_item_sum_new);
+        auto connected_item_offset = 0;
+        item_index = 0;
+        for (auto const item : source_items_having_connection) {
+          std::set<utils::Int32> already_connected_items;
+          for (auto const connected_item : source2target[item]) {
+            connected_items_lids_new.push_back(connected_item);
+            already_connected_items.insert(connected_item);
+          }
+          for (auto connected_item_index = 0; connected_item_index < nb_connected_item_per_item[item_index]; ++connected_item_index) {
+            auto connected_item_lid = connected_item_lids[connected_item_offset];
+            if (!already_connected_items.contains(connected_item_lid)) {
+              connected_items_lids_new.push_back(connected_item_lid);
+            }
+            else {
+              --nb_connected_item_new[item_index];
+            }
+            ++connected_item_offset;
+          }
+          ++item_index;
+        }
+        nb_connected_item_per_item = std::move(nb_connected_item_new);
+        connected_item_lids = std::move(connected_items_lids_new);
+      }
       source2target.append(source_items, connected_item_lids,
                            nb_connected_item_per_item);
     }
@@ -129,7 +171,7 @@ void Neo::Mesh::_scheduleAddConnectivity(Neo::Family& source_family, Neo::ItemRa
   Neo::MeshScalarPropertyT<Neo::utils::Int32>& isolated_items) {
     Neo::printer(rank) << "== Algorithm: update connectivity after target family remove items " << connectivity.m_name << Neo::endline;
     // Todo must be an out prop (and remove capture of filtered_item_property_name)
-    Neo::MeshArrayPropertyT<Neo::utils::Int32>& null_item_connected = source_family.getConcreteProperty<Neo::MeshArrayPropertyT<Neo::utils::Int32>>(removed_target_item_index_prop_name);
+    auto& null_item_connected = source_family.getConcreteProperty<Neo::MeshArrayPropertyT<Neo::utils::Int32>>(removed_target_item_index_prop_name);
     auto source_item_range = source_family.all();
     isolated_items.init(source_item_range, 0);
     std::vector<int> sizes(connectivity.size() ,0);
