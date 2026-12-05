@@ -107,6 +107,10 @@
       <description>Linear system block size</description>
     </simple>
 
+    <simple name="use-block-mode" type="bool" default="true">
+      <description>Use block mode when block size greater than one else pointwise mode</description>
+    </simple>
+
     <simple name="diagonal-coefficient" type="real">
       <description>Valeur du coefficient diagonal</description>
     </simple>

@@ -11,6 +11,7 @@
 
 #include <alien/kernels/simple_csr/CSRStructInfo.h>
 #include <alien/kernels/simple_csr/SimpleCSRPrecomp.h>
+#include <alien/utils/Trace.h>
 
 /*---------------------------------------------------------------------------*/
 
@@ -136,6 +137,7 @@ class MatrixInternal
 
     m_values.resize(m_profile->getNnz()) ;
     auto kcol = m_profile->getRowOffset() ;
+
     for (Integer irow = 0; irow < m_profile->getNRows(); ++irow)
     {
       Integer parent_row    = parent_lids[irow];
@@ -155,26 +157,26 @@ class MatrixInternal
     }
   }
 
-  void computeSubMatrix(ConstArrayView<Integer> parent_lids,
+  void computeSubMatrix(UniqueArray<Integer> dist_cols,
+                        ConstArrayView<Integer> parent_lids,
+                        ConstArrayView<Integer> old2new_lids,
                         ConstArrayView<Integer> old2new_uids,
-                        Integer parent_local_offset,
                         Integer parent_nrow,
                         ConstArrayView<ValueType> parent_values,
                         ConstArrayView<Integer> parent_kcol,
-                        ConstArrayView<Integer> parent_cols,
-                        ConstArrayView<Integer> parent_local_row_sizes,
+                        ConstArrayView<Integer> parent_dist_cols,
                         ConstArrayView<Integer> all_filter,
                         ConstArrayView<Integer> new_offsets,
                         Integer my_rank)
   {
     Integer local_offset = new_offsets[my_rank] ;
-    m_profile->computeSubProfile(parent_lids,
+    m_profile->computeSubProfile(dist_cols,
+                                 parent_lids,
+                                 old2new_lids,
                                  old2new_uids,
-                                 parent_local_offset,
                                  parent_nrow,
                                  parent_kcol,
-                                 parent_cols,
-                                 parent_local_row_sizes,
+                                 parent_dist_cols,
                                  all_filter,
                                  new_offsets,
                                  my_rank);
@@ -188,19 +190,10 @@ class MatrixInternal
       Integer kend           = kcol[irow + 1];
       Integer parent_kstart  = parent_kcol[parent_row];
       Integer parent_kend    = parent_kcol[parent_row + 1];
-      Integer local_row_size = parent_local_row_sizes[parent_row];
       Integer k = kstart;
-      for (Integer pk = parent_kstart; pk < parent_kstart + local_row_size; ++pk)
+      for (Integer pk = parent_kstart; pk < parent_kend; ++pk)
       {
-        Integer col = parent_cols[pk];
-        if (all_filter[col] != 1)
-          continue;
-        m_values[k] = parent_values[pk];
-        ++k;
-      }
-      for (Integer pk = parent_kstart + local_row_size; pk < parent_kend; ++pk)
-      {
-        Integer col = parent_cols[pk];
+        Integer col = parent_dist_cols[pk];
         if (all_filter[col] != 1)
           continue;
         m_values[k] = parent_values[pk];

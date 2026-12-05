@@ -4,6 +4,7 @@
 // See the top-level COPYRIGHT file for details.
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
+
 #include <mpi.h>
 
 #include <string>
@@ -20,8 +21,6 @@
 #include <arcane/utils/IMemoryInfo.h>
 #include <arcane/utils/OStringStream.h>
 #include <arcane/ITimeLoopMng.h>
-
-
 
 #include <alien/arcane_tools/accessors/ItemVectorAccessor.h>
 #include <alien/core/block/VBlock.h>
@@ -206,6 +205,50 @@ AlienBenchModule::test()
   auto blockVectorX  = Alien::BlockVector(block,m_vdist);
   auto blockMatrixA  = Alien::BlockMatrix(block,m_mdist);
 
+
+  Alien::ArcaneTools::BasicIndexManager vector_index_manager(m_parallel_mng);
+  vector_index_manager.setTraceMng(traceMng());
+
+  auto indexSetUV = vector_index_manager.buildVectorIndexSet("UV", areaU,block_size);
+  vector_index_manager.prepare();
+
+
+  Arccore::UniqueArray2<Arccore::Integer> allUVIndex = vector_index_manager.getIndexes(indexSetUV);
+  /*
+  info()<<"VECTOR INDICES : "<<allUVIndex.dim1Size()<<" "<<allUVIndex.dim2Size();
+  for(Integer i=0;i<allUVIndex.dim1Size();++i)
+  {
+    info()<<"Vector Indices["<<i<<"] = "<<allUVIndex[i][0]<<" "<<allUVIndex[i][1];
+  }*/
+
+  Alien::ArcaneTools::Space vspace(&vector_index_manager, "TestVSpace");
+
+  m_vmdist = Alien::ArcaneTools::createMatrixDistribution(vspace);
+  m_vvdist = Alien::ArcaneTools::createVectorDistribution(vspace);
+
+  Integer vector_domain_offset = m_vvdist.offset();
+  info() << "Vector mode    : ";
+  info() << "   GLOBAL SIZE : " << m_vvdist.globalSize();
+  info() << "   LOCAL  SIZE : " << m_vvdist.localSize();
+  info() << " DOMAIN OFFSET : " << vector_domain_offset;
+
+  Arccore::UniqueArray<Arccore::Integer> elliptic_indices;
+  elliptic_indices.reserve(areaU.own().size()) ;
+  ENUMERATE_CELL(icell,areaU.own())
+  {
+    elliptic_indices.add(allUVIndex[icell->localId()][0]) ;
+  }
+  vspace.setField("Elliptic",elliptic_indices) ;
+
+  auto vcoordX   = Alien::Vector(m_vvdist);
+  auto vcoordY   = Alien::Vector(m_vvdist);
+  auto vcoordZ   = Alien::Vector(m_vvdist);
+
+  auto vVectorB  = Alien::Vector(m_vvdist);
+  auto vVectorBB = Alien::Vector(m_vvdist);
+  auto vVectorX  = Alien::Vector(m_vvdist);
+  auto vMatrixA  = Alien::Matrix(m_vmdist);
+
   info() << "USE ACCELERATOR "<<m_use_accelerator;
 #ifdef ALIEN_USE_SYCL
   info() << "ALIEN USE SYCL";
@@ -263,19 +306,37 @@ AlienBenchModule::test()
      }
      else
      {
-                                       // builder)
-       _test(pbuild_timer,
-             areaU,
-             cell_cell_connection,
-             all_cell_cell_connection,
-             allUIndex,
-             blockVectorB,
-             blockVectorBB,
-             blockVectorX,
-             coordX,
-             coordY,
-             coordZ,
-             blockMatrixA) ;
+       if(options()->useBlockMode())
+       {
+         _test(pbuild_timer,
+               areaU,
+               cell_cell_connection,
+               all_cell_cell_connection,
+               allUIndex,
+               blockVectorB,
+               blockVectorBB,
+               blockVectorX,
+               coordX,
+               coordY,
+               coordZ,
+               blockMatrixA) ;
+       }
+       else
+       {
+         _test(pbuild_timer,
+               areaU,
+               cell_cell_connection,
+               all_cell_cell_connection,
+               allUVIndex,
+               block_size,
+               vVectorB,
+               vVectorBB,
+               vVectorX,
+               vcoordX,
+               vcoordY,
+               vcoordZ,
+               vMatrixA) ;
+       }
      }
   }
 
@@ -370,7 +431,9 @@ AlienBenchModule::test()
     if (not solver->hasParallelSupport() and m_parallel_mng->commSize() > 1) {
       info() << "Current solver has not a parallel support for solving linear system : "
                 "skip it";
-    } else {
+    }
+    else
+    {
       Integer nb_resolutions = options()->nbResolutions();
       for (Integer i = 0; i < nb_resolutions; ++i)
       {
@@ -452,7 +515,12 @@ AlienBenchModule::test()
         if(block_size==1)
           solver->solve(matrixA, vectorB, vectorX);
         else
-          solver->solve(blockMatrixA, blockVectorB, blockVectorX);
+        {
+          if(options()->useBlockMode())
+            solver->solve(blockMatrixA, blockVectorB, blockVectorX);
+          else
+            solver->solve(vMatrixA, vVectorB, vVectorX);
+        }
         info()<<"END RESOLUTION";
       }
       Alien::SolverStatus status = solver->getStatus();
@@ -897,6 +965,172 @@ AlienBenchModule::_test(Timer& pbuild_timer,
   }
   {
     Alien::LocalBlockVectorWriter vx(vectorX);
+    vx = 0. ;
+  }
+}
+
+void
+AlienBenchModule::_test(Timer& pbuild_timer,
+                        CellGroup& areaU,
+                        CellCellGroup& cell_cell_connection,
+                        CellCellGroup& all_cell_cell_connection,
+                        Arccore::UniqueArray2<Arccore::Integer>& allUVIndex,
+                        Integer block_size,
+                        Alien::Vector& vectorB,
+                        Alien::Vector& vectorBB,
+                        Alien::Vector& vectorX,
+                        Alien::Vector& coordX,
+                        Alien::Vector& coordY,
+                        Alien::Vector& coordZ,
+                        Alien::Matrix& matrixA)
+{
+  ///////////////////////////////////////////////////////////////////////////
+  //
+  // VECTOR BUILDING AND FILLING
+  //
+  info() << "Building & initializing vector b";
+  info() << "Space size = " << m_vvdist.globalSize()
+         << ", local size= " << m_vvdist.localSize()
+         << ", block_size  " << block_size;
+
+  {
+      ENUMERATE_CELL (icell, areaU)
+      {
+        Real3 x;
+        for (Arcane::Node node : icell->nodes()) {
+          x += m_node_coord[node];
+        }
+        x /= icell->nbNode();
+        m_cell_center[icell] = x;
+        m_u[icell] = funcn(x);
+        m_k[icell] = funck(x);
+      }
+  }
+
+  {
+    // Builder du vecteur
+    Alien::VectorWriter writer(vectorX);
+    Alien::VectorWriter x(coordX);
+    Alien::VectorWriter y(coordY);
+    Alien::VectorWriter z(coordZ);
+
+    ENUMERATE_CELL(icell,areaU.own())
+    {
+      for(int ib=0;ib<block_size;++ib)
+      {
+        const Integer iIndex = allUVIndex[icell->localId()][ib];
+        writer[iIndex] = m_u[icell] ;
+        x[iIndex]      = m_cell_center[icell].x ;
+        y[iIndex]      = m_cell_center[icell].y ;
+        z[iIndex]      = m_cell_center[icell].z ;
+      }
+    }
+  }
+
+
+  ///////////////////////////////////////////////////////////////////////////
+  //
+  // MATRIX BUILDING AND FILLING
+  //
+
+  {
+    Timer::Sentry ts(&pbuild_timer);
+    {
+      Alien::MatrixProfiler profiler(matrixA);
+      ///////////////////////////////////////////////////////////////////////////
+      //
+      // DEFINE PROFILE
+      //
+      ENUMERATE_ITEMPAIR(Cell, Cell, icell, cell_cell_connection)
+      {
+        const Cell& cell = *icell;
+        for(int ib=0;ib<block_size;++ib)
+        {
+          auto iIndex = allUVIndex[cell.localId()][ib] ;
+          for(int jb=0;jb<block_size;++jb)
+          {
+            profiler.addMatrixEntry(iIndex, allUVIndex[cell.localId()][jb]);
+            ENUMERATE_SUB_ITEM(Cell, isubcell, icell)
+            {
+              const Cell& subcell = *isubcell;
+              profiler.addMatrixEntry(iIndex, allUVIndex[subcell.localId()][jb]);
+            }
+          }
+        }
+      }
+    }
+    {
+      Alien::ProfiledMatrixBuilder builder(matrixA, Alien::ProfiledMatrixOptions::eResetValues);
+
+      Alien::UniqueArray2<double> zero(block_size, block_size);
+      Alien::UniqueArray2<double> id1(block_size, block_size);
+      Alien::UniqueArray2<double> id2(block_size, block_size);
+      Alien::UniqueArray2<double> diagB(block_size, block_size);
+      for (int k = 0; k < block_size; ++k)
+      {
+        diagB[k][k] = 1;
+        if (k - 1 >= 0)
+          diagB[k][k - 1] = -1;
+        if (k + 1 < block_size)
+          diagB[k][k + 1] = -1;
+      }
+      ENUMERATE_ITEMPAIR(Cell, Cell, icell, cell_cell_connection)
+      {
+        const Cell& cell = *icell;
+        double diag = dii(cell);
+
+        for (int k = 0; k < block_size; ++k)
+        {
+          diagB[k][0] = diag;
+        }
+        for(int ib=0;ib<block_size;++ib)
+        {
+          Integer di = allUVIndex[cell.localId()][ib];
+          for(int jb=0;jb<block_size;++jb)
+          {
+            Integer dj = allUVIndex[cell.localId()][jb];
+            builder(di, dj) += diagB[ib][jb] ;
+          }
+        }
+        ENUMERATE_SUB_ITEM(Cell, isubcell, icell)
+        {
+          const Cell& subcell = *isubcell;
+          double off_diag = fij(cell, subcell);
+          for (int k = 0; k < block_size; ++k)
+          {
+            id1[0][k] = 1 ;
+            id2[0][k] = -1 ;
+            id1[k][k] = 1 ;
+            id2[k][k] = 1 ;
+            id1[k][0] = off_diag ;
+            id2[k][0] = off_diag ;
+          }
+          for(int ib=0;ib<block_size;++ib)
+          {
+            Integer di = allUVIndex[cell.localId()][ib];
+            Integer oi = allUVIndex[subcell.localId()][ib];
+            for(int jb=0;jb<block_size;++jb)
+            {
+              Integer dj = allUVIndex[cell.localId()][jb];
+              Integer oj = allUVIndex[subcell.localId()][jb];
+              builder(di, oj) -= id1[ib][jb];
+              builder(di, dj) += id2[ib][jb];
+            }
+          }
+        }
+      }
+      builder.finalize();
+    }
+  }
+  {
+    Alien::SimpleCSRLinearAlgebra csrAlg;
+    csrAlg.mult(matrixA, vectorX, vectorB);
+    csrAlg.mult(matrixA, vectorX, vectorBB);
+    Real normeb = csrAlg.norm2(vectorB);
+    std::cout << "||b||=" << normeb<<std::endl;
+  }
+  {
+    Alien::LocalVectorWriter vx(vectorX);
     vx = 0. ;
   }
 }

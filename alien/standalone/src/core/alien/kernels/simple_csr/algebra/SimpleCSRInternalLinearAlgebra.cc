@@ -183,6 +183,25 @@ void SimpleCSRInternalLinearAlgebra::endDistAddUMult(Real alpha,
   Internal::SimpleCSRMatrixMultT<Real>(ma).endDistAddUMult(alpha, vx, vr);
 }
 
+
+void SimpleCSRInternalLinearAlgebra::lowerRecv(const CSRMatrix& ma,
+                                                   CSRVector& vr) const
+{
+#ifdef ALIEN_USE_PERF_TIMER
+  SentryType s(m_timer, "CSR-luSynchronize");
+#endif
+  Internal::SimpleCSRMatrixMultT<Real>(ma).lowerRecv(vr, vr);
+}
+
+void SimpleCSRInternalLinearAlgebra::upperSend(const CSRMatrix& ma,
+                                                   CSRVector& vr) const
+{
+#ifdef ALIEN_USE_PERF_TIMER
+  SentryType s(m_timer, "CSR-luSynchronize");
+#endif
+  Internal::SimpleCSRMatrixMultT<Real>(ma).upperSend(vr, vr);
+}
+
 void SimpleCSRInternalLinearAlgebra::lowerUpperSynchronize(const CSRMatrix& ma,
                                                    CSRVector& vr) const
 {
@@ -190,6 +209,24 @@ void SimpleCSRInternalLinearAlgebra::lowerUpperSynchronize(const CSRMatrix& ma,
   SentryType s(m_timer, "CSR-luSynchronize");
 #endif
   Internal::SimpleCSRMatrixMultT<Real>(ma).lowerUpperSynchronize(vr, vr);
+}
+
+void SimpleCSRInternalLinearAlgebra::upperRecv(const CSRMatrix& ma,
+                                                   CSRVector& vr) const
+{
+#ifdef ALIEN_USE_PERF_TIMER
+  SentryType s(m_timer, "CSR-ulSynchronize");
+#endif
+  Internal::SimpleCSRMatrixMultT<Real>(ma).upperRecv(vr, vr);
+}
+
+void SimpleCSRInternalLinearAlgebra::lowerSend(const CSRMatrix& ma,
+                                                   CSRVector& vr) const
+{
+#ifdef ALIEN_USE_PERF_TIMER
+  SentryType s(m_timer, "CSR-ulSynchronize");
+#endif
+  Internal::SimpleCSRMatrixMultT<Real>(ma).lowerSend(vr, vr);
 }
 
 void SimpleCSRInternalLinearAlgebra::upperLowerSynchronize(const CSRMatrix& ma,
@@ -402,6 +439,7 @@ void SimpleCSRInternalLinearAlgebra::assign(CSRVector& vx, Real alpha) const
 
 Integer SimpleCSRInternalLinearAlgebra::computeCxr(const CSRMatrix& a, CSRMatrix& cxr_a) const
 {
+  //alien_info([&] { cout()<<"COMPUTE CXR "; });
   auto block_size = a.blockSize() ;
   cxr_a.setBlockSize(1) ;
   cxr_a.copy(a) ;
@@ -412,6 +450,7 @@ Integer SimpleCSRInternalLinearAlgebra::computeCxr(const CSRMatrix& a,
                                                    CSRMatrix& cxr_a,
                                                    UniqueArray<Integer>& strides) const
 {
+  //alien_info([&] { cout()<<"COMPUTE CXR WITH STRIDE"; });
   auto block_size = a.blockSize() ;
   cxr_a.setBlockSize(1) ;
   {
@@ -434,7 +473,7 @@ Integer SimpleCSRInternalLinearAlgebra::computeCxr(const CSRMatrix& a,
           for (Integer j = 0; j < indices.size(); ++j)
           {
             const Integer index = indices[j];
-            //alien_info([&] { cout()<< "Elliptic index "<<j<<" "<<index;}) ;
+            //alien_info([&] { cout()<< "Elliptic index "<<j<<" "<<index<<" "<<domain_offset<<" "<<local_size;}) ;
             filter[index - domain_offset] = 1 ;
           }
         }

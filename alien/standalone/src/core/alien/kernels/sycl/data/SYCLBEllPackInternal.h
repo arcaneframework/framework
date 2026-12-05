@@ -5,7 +5,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 
-
 #pragma once
 
 #include <alien/kernels/sycl/SYCLPrecomp.h>
@@ -18,7 +17,6 @@
 
 #include <alien/kernels/sycl/data/SYCLSendRecvOp.h>
 #include <alien/kernels/sycl/data/SYCLLUSendRecvOp.h>
-
 #include <alien/kernels/sycl/data/BEllPackStructInfo.h>
 
 /*---------------------------------------------------------------------------*/
@@ -51,6 +49,14 @@ struct ALIEN_EXPORT StructInfoInternal
                      int const* h_block_row_offset,
                      int const* h_local_row_size);
 
+  StructInfoInternal(std::size_t nrows,
+                     std::size_t nnz,
+                     std::size_t block_nrows,
+                     std::size_t block_nnz,
+                     IndexBufferType& kcol,
+                     IndexBufferType& cols,
+                     IndexBufferType& bkcol);
+
   IndexBufferType& getBlockRowOffset() const { return m_block_row_offset; }
 
   IndexBufferType& getBlockCols() const { return m_block_cols; }
@@ -72,6 +78,16 @@ struct ALIEN_EXPORT StructInfoInternal
     getUpperDiagOffset();
     return m_h_dcol.data();
   }
+
+  static std::size_t computeBlockRowOffset( std::vector<int>& block_row_offset,
+                                            std::size_t nrows,
+                                            std::size_t block_nrows,
+                                            IndexBufferType& kcol);
+
+  static std::size_t computeBlockRowOffset( IndexBufferType& block_row_offset,
+                                            std::size_t nrows,
+                                            std::size_t block_nrows,
+                                            IndexBufferType& kcol);
 
   void getUpperDiagOffset() const;
   void computeLowerUpperMask() const;
@@ -345,8 +361,32 @@ class MatrixInternal
   bool copy(std::size_t nb_blocks,
             Integer block_size,
             ValueBufferType& rhs_values,
+            Integer rhs_block_size,
+            IndexBufferType& kcol,
+            IndexBufferType& cols,
+            IndexBufferType& p_bkcol,
+            IndexBufferType& parent_lids,
+            IndexBufferType& filter);
+
+  bool copy(std::size_t nb_blocks,
+            Integer block_size,
+            ValueBufferType& rhs_values,
             ValueBufferType& rhs_ext_values,
             Integer rhs_block_size);
+
+  bool copy(std::size_t nb_blocks,
+            Integer block_size,
+            ValueBufferType& rhs_values,
+            ValueBufferType& rhs_ext_values,
+            Integer rhs_block_size,
+            IndexBufferType& kcol,
+            IndexBufferType& cols,
+            IndexBufferType& p_bkcol,
+            IndexBufferType& ext_kcol,
+            IndexBufferType& ext_cols,
+            IndexBufferType& p_ext_bkcol,
+            IndexBufferType& parent_lids,
+            IndexBufferType& filter);
 
   bool needUpdate();
   void notifyChanges();
@@ -1062,7 +1102,7 @@ class MatrixInternal
   int                        m_first_upper_ghost_index = 0 ;
 
   std::vector<ValueType>     m_h_csr_values ;
-  std::vector<ValueType>     m_h_values ;
+  //std::vector<ValueType>     m_h_values ;
   mutable ValueBufferType    m_values ;
 
   std::vector<ValueType>     m_h_csr_ext_values ;

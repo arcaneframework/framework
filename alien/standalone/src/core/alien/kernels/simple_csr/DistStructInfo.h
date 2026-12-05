@@ -1,6 +1,6 @@
 ﻿// -*- tab-width: 2; indent-tabs-mode: nil; coding: utf-8-with-signature -*-
 //-----------------------------------------------------------------------------
-// Copyright 2000-2023 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
+// Copyright 2000-2026 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
 // See the top-level COPYRIGHT file for details.
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
@@ -66,6 +66,15 @@ class ALIEN_EXPORT DistStructInfo
   }
 
   void copy(const DistStructInfo& distStructInfo);
+
+  void copy(const DistStructInfo& distStructInfo,
+            Integer local_size,
+            Integer ghost_size,
+            ConstArrayView<int> parent_kcol,
+            ConstArrayView<int> filter,
+            ConstArrayView<int> parent_lids,
+            ConstArrayView<int> old2new_uids,
+            ArrayView<int> old2new_lids);
 
   void computeUpperDiagOffset(const CSRStructInfo& profile) const
   {

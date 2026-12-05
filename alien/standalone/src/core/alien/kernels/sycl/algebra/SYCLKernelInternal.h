@@ -311,6 +311,11 @@ class KernelInternal
     m_dot_algo = dot_algo;
   }
 
+  sycl::queue& queue()
+  {
+    m_env->internal()->queue() ;
+  }
+
   template <typename T>
   void assign(T const a,
               sycl::buffer<T>& y)
@@ -693,6 +698,26 @@ class KernelInternal
 
   template <typename T>
   void copy(sycl::buffer<T>& x,
+            sycl::buffer<T>& y,
+            std::size_t num_elements)
+  {
+    {
+      // clang-format off
+      m_env->internal()->queue().submit(
+          [&](sycl::handler& cgh)
+         {
+           auto access_x = x.template get_access<sycl::access::mode::read>(cgh,
+               sycl::range<1>(num_elements));
+           auto access_y = y.template get_access<sycl::access::mode::discard_write>(cgh,
+               sycl::range<1>(num_elements));
+           cgh.copy(access_x,access_y) ;
+         });
+      // clang-format on
+    }
+  }
+
+  template <typename T>
+  void copy(sycl::buffer<T>& x,
             Integer stride_x,
             sycl::buffer<T>& y,
             Integer stride_y)
@@ -721,8 +746,9 @@ class KernelInternal
             ConstArrayView<Integer> stride_x,
             sycl::buffer<T>& y)
   {
+    //alien_info([&]{ cout()<<"SYCL COPY STRIDE X : "<<x.size()<<" "<<stride_x.size()<<" "<<y.size();});
     auto y_length = y.size();
-    sycl::buffer<Integer, 1> s(stride_x.unguardedBasePointer(),sycl::range<1>(y_length));
+    sycl::buffer<Integer, 1> s(stride_x.data(),sycl::range<1>(y_length));
     sycl::range<1> work_items{ m_total_threads };
     {
       // clang-format off
@@ -731,13 +757,14 @@ class KernelInternal
            {
              auto access_x = x.template get_access<sycl::access::mode::read>(cgh);
              auto access_y = y.template get_access<sycl::access::mode::read_write>(cgh);
-             auto access_s = x.template get_access<sycl::access::mode::read>(cgh);
-             cgh.parallel_for<class vector_copy_sx>(sycl::range<1>{m_total_threads}, [=] (sycl::item<1> itemId)
-                                                {
-                                                   auto id = itemId.get_id(0);
-                                                   for (auto i = id; i < y_length; i += itemId.get_range()[0])
-                                                      access_y[i] = access_x[access_s[i]];
-                                                });
+             auto access_s = s.template get_access<sycl::access::mode::read>(cgh);
+             cgh.parallel_for<class vector_copy_sx>(sycl::range<1>{m_total_threads},
+                                                    [=] (sycl::item<1> itemId)
+                                                    {
+                                                       auto id = itemId.get_id(0);
+                                                       for (auto i = id; i < y_length; i += itemId.get_range()[0])
+                                                          access_y[i] = access_x[access_s[i]];
+                                                    });
            });
       // clang-format on
     }
@@ -758,7 +785,7 @@ class KernelInternal
            {
              auto access_x = x.template get_access<sycl::access::mode::read>(cgh);
              auto access_y = y.template get_access<sycl::access::mode::read_write>(cgh);
-             auto access_s = x.template get_access<sycl::access::mode::read>(cgh);
+             auto access_s = s.template get_access<sycl::access::mode::read>(cgh);
              cgh.parallel_for<class vector_copy_sy>(sycl::range<1>{m_total_threads}, [=] (sycl::item<1> itemId)
                                                 {
                                                    auto id = itemId.get_id(0);
@@ -768,6 +795,528 @@ class KernelInternal
            });
       // clang-format on
     }
+  }
+
+  int accumulate(sycl::buffer<int>& buf, std::size_t start = 0, std::size_t end = 0)
+  {
+    const size_t n = (end > start) ? end - start : buf.size();
+    if (n == 0) return 0;
+    if( n < 1024)
+    {
+      sycl::host_accessor h{ buf, sycl::read_only };
+      return std::accumulate(h.begin()+start, h.begin()+n, 0);
+    }
+
+    constexpr size_t WG = 256;
+    const size_t groups = std::max<size_t>(1, std::min((n + WG - 1) / WG, m_max_num_groups * 8));
+
+    int zero = 0;
+    sycl::buffer<int> res{ &zero, sycl::range<1>{1} };
+
+    m_env->internal()->queue().submit(
+      [&](sycl::handler& cgh)
+      {
+        sycl::accessor in{ buf, cgh, sycl::range<1>{n}, sycl::id<1>{start}, sycl::read_only };
+        sycl::accessor out{ res, cgh, sycl::read_write, sycl::no_init };
+
+        cgh.parallel_for<class sum_int>(
+          sycl::nd_range<1>{ groups * WG, WG },
+          [=](sycl::nd_item<1> it) {
+            int local = 0;
+            for (size_t i = it.get_global_id(0); i < n; i += it.get_global_range(0))
+              local += in[i];
+
+            int gsum = sycl::reduce_over_group(it.get_group(), local, sycl::plus<int>());
+
+            if (it.get_local_id(0) == 0) {
+              sycl::atomic_ref<int,
+                              sycl::memory_order::relaxed,
+                              sycl::memory_scope::device,
+                              sycl::access::address_space::global_space> a{ out[0] };
+              a.fetch_add(gsum);
+            }
+          });
+      });
+
+    sycl::host_accessor h{ res, sycl::read_only };   // bloque jusqu'à la fin du kernel
+    return h[0];
+  }
+
+
+  Integer scanAndBuildLids(sycl::buffer<Integer>&  all_filter,   // taille >= local_size
+                           sycl::buffer<Integer>&  parent_lids,  // taille total_size
+                           sycl::buffer<Integer>&  old2new_uid,  // taille total_size
+                           std::size_t             local_size,   // matrix.m_local_size
+                           std::size_t             total_size,   // matrix.m_local_size
+                           std::size_t             local_offset) // m_local_offset
+  {
+    auto q = m_env->internal()->queue();
+    constexpr size_t WG  = 256;
+    constexpr size_t WG2 = 1024;
+
+    const size_t n       = total_size;
+    if (n == 0)
+      return 0;
+    const size_t nblocks = (n + WG - 1) / WG;
+
+    sycl::buffer<int> block_sums{ sycl::range<1>{ nblocks } };
+    sycl::buffer<int> total{ sycl::range<1>{ 1 } };
+
+    // ── 1. Comptage par groupe ────────────────────────────────────────────
+    q.submit([&](sycl::handler& cgh)
+             {
+                sycl::accessor filt{ all_filter, cgh, sycl::read_only };
+                sycl::accessor bsum{ block_sums, cgh, sycl::write_only, sycl::no_init };
+
+                cgh.parallel_for<class parent_count>(
+                  sycl::nd_range<1>{ nblocks * WG, WG },
+                  [=](sycl::nd_item<1> it)
+                  {
+                    const size_t i = it.get_global_id(0);
+                    const int f = (i < size_t(local_size) && filt[i] == 1) ? 1 : 0;
+                    const int s = sycl::reduce_over_group(it.get_group(), f, sycl::plus<int>());
+                    if (it.get_local_id(0) == 0)
+                      bsum[it.get_group(0)] = s;
+                  });
+             });
+
+    // ── 2. Scan exclusif des sommes par groupe (un seul work-group) ──────
+    q.submit([&](sycl::handler& cgh)
+             {
+                sycl::accessor bsum{ block_sums, cgh, sycl::read_write };
+                sycl::accessor tot{ total, cgh, sycl::write_only, sycl::no_init };
+
+                cgh.parallel_for<class parent_scan_blocks>(
+                  sycl::nd_range<1>{ WG2, WG2 },
+                  [=](sycl::nd_item<1> it)
+                  {
+                    auto g = it.get_group();
+                    const size_t lid = it.get_local_id(0);
+                    int carry = 0;
+                    for (size_t base = 0; base < nblocks; base += WG2)
+                    {
+                      const size_t idx = base + lid;
+                      const int v  = (idx < nblocks) ? bsum[idx] : 0;
+                      const int ex = sycl::exclusive_scan_over_group(g, v, sycl::plus<int>());
+                      const int t  = sycl::reduce_over_group(g, v, sycl::plus<int>());
+                      if (idx < nblocks)
+                        bsum[idx] = carry + ex;
+                      carry += t;
+                    }
+                    if (lid == 0)
+                      tot[0] = carry;
+                  });
+             });
+
+    // ── 3. Scan local + écriture ──────────────────────────────────────────
+    q.submit([&](sycl::handler& cgh) {
+      sycl::accessor filt{ all_filter, cgh, sycl::read_only };
+      sycl::accessor bsum{ block_sums, cgh, sycl::read_only };
+      sycl::accessor parent{ parent_lids, cgh, sycl::write_only };
+      sycl::accessor o2n{ old2new_uid, cgh, sycl::write_only, sycl::no_init };
+
+      cgh.parallel_for<class parent_scatter>(
+        sycl::nd_range<1>{ nblocks * WG, WG },
+        [=](sycl::nd_item<1> it)
+        {
+          const size_t i = it.get_global_id(0);
+          const int f = (i < size_t(local_size) && filt[i] == 1) ? 1 : 0;
+
+          // tous les threads du groupe participent au scan, même hors bornes
+          const int ex  = sycl::exclusive_scan_over_group(it.get_group(), f, sycl::plus<int>());
+          const int pos = bsum[it.get_group(0)] + ex;
+
+          if (i < n)
+          {
+            if (f)
+            {
+              parent[pos] = static_cast<Integer>(i);
+              o2n[i]      = local_offset + pos;
+            }
+            else
+            {
+              o2n[i] = -1;     // éléments filtrés + zone fantôme
+            }
+          }
+        });
+    });
+
+    sycl::host_accessor h{ total, sycl::read_only };   // attend la fin des kernels
+    return h[0];                                       // = irow
+  }
+
+  void rowCount(sycl::buffer<Integer>& parent_kcol,
+                sycl::buffer<Integer>& parent_cols,
+                sycl::buffer<Integer>& parent_lids,
+                sycl::buffer<Integer>& filter,
+                sycl::buffer<Integer>& kcol,
+                std::size_t nrows,
+                int pack_size)
+  {
+    auto q = m_env->internal()->queue();
+    q.submit([&](sycl::handler& cgh)
+             {
+              sycl::accessor pkcol { parent_kcol, cgh, sycl::read_only };
+              sycl::accessor pcols { parent_cols, cgh, sycl::read_only };
+              sycl::accessor plid  { parent_lids, cgh, sycl::read_only };
+              sycl::accessor filt  { filter,      cgh, sycl::read_only };
+              sycl::accessor a_kcol{ kcol,        cgh, sycl::write_only, sycl::no_init };
+
+              cgh.parallel_for(sycl::range<1>{ nrows + 1 },
+                              [=](sycl::id<1> idx)
+                              {
+                                const size_t irow = idx[0];
+                                if (irow == nrows) {                     // case du total : entrée nulle avant le scan
+                                  a_kcol[irow] = 0;
+                                  return;
+                                }
+                                const Integer parent = plid[irow];
+                                const Integer p_bid  = parent / pack_size ;
+                                const Integer p_lid  = parent % pack_size ;
+                                const Integer kstart = pkcol[p_bid];
+                                const Integer kend   = pkcol[p_bid + 1];
+
+                                Integer lc = 0, ec = 0;
+                                for (Integer k = kstart; k < kend; ++k)
+                                {
+                                  auto col = pcols[k*pack_size+p_lid] ;
+                                  if(col>=0)
+                                    lc += (filt[col] == 1);
+                                }
+                                a_kcol[irow] = lc;                       // devient kcol après le scan
+                              });
+            });
+  }
+
+  void rowCount(sycl::buffer<Integer>& parent_kcol,
+                sycl::buffer<Integer>& parent_cols,
+                sycl::buffer<Integer>& parent_local_row_sizes,
+                sycl::buffer<Integer>& parent_ext_kcol,
+                sycl::buffer<Integer>& parent_ext_cols,
+                sycl::buffer<Integer>& parent_lids,
+                sycl::buffer<Integer>& filter,
+                sycl::buffer<Integer>& kcol,
+                sycl::buffer<Integer>& lrs,
+                sycl::buffer<Integer>& ext_off,
+                sycl::buffer<Integer>& iface,
+                std::size_t nrows,
+                int pack_size)
+  {
+    auto q = m_env->internal()->queue();
+    q.submit([&](sycl::handler& cgh)
+             {
+              sycl::accessor pkcol{ parent_kcol, cgh, sycl::read_only };
+              sycl::accessor pcols{ parent_cols, cgh, sycl::read_only };
+              sycl::accessor plrs { parent_local_row_sizes, cgh, sycl::read_only };
+              sycl::accessor pekcol{ parent_ext_kcol, cgh, sycl::read_only };
+              sycl::accessor pecols{ parent_ext_cols, cgh, sycl::read_only };
+              sycl::accessor plid { parent_lids, cgh, sycl::read_only };
+              sycl::accessor filt { filter, cgh, sycl::read_only };
+              sycl::accessor a_kcol{ kcol,    cgh, sycl::write_only, sycl::no_init };
+              sycl::accessor a_lrs { lrs,     cgh, sycl::write_only, sycl::no_init };
+              sycl::accessor a_ext { ext_off, cgh, sycl::write_only, sycl::no_init };
+              sycl::accessor a_ifc { iface,   cgh, sycl::write_only, sycl::no_init };
+
+              cgh.parallel_for(sycl::range<1>{ nrows + 1 },
+                               [=](sycl::id<1> idx)
+                               {
+                                  const size_t irow = idx[0];
+                                  if (irow == nrows)
+                                  {                     // case du total : entrée nulle avant le scan
+                                    a_kcol[irow] = 0;
+                                    a_ext[irow] = 0;
+                                    a_ifc[irow] = 0;
+                                    return;
+                                  }
+                                  const Integer parent = plid[irow];
+                                  const Integer p_bid  = parent / pack_size ;
+                                  const Integer p_lid  = parent % pack_size ;
+                                  const Integer kstart = pkcol[p_bid];
+                                  const Integer kend   = pkcol[p_bid + 1];
+                                  const Integer lsz    = plrs[parent];
+
+                                  Integer lc = 0, ec = 0;
+                                  for (Integer k = kstart; k < kstart + lsz; ++k)
+                                  {
+                                    auto col = pcols[k*pack_size+p_lid] ;
+                                    if(col>=0)
+                                      lc += (filt[col] == 1);
+                                  }
+                                  for (Integer k = kstart + lsz; k < kend; ++k)
+                                  {
+                                    auto col = pcols[k*pack_size+p_lid] ;
+                                    if(col>=0)
+                                      ec += (filt[col] == 1);
+                                  }
+
+                                  a_lrs[irow]  = lc;
+                                  a_kcol[irow] = lc;                       // devient kcol après le scan
+                                  a_ext[irow]  = ec;
+                                  a_ifc[irow]  = (ec > 0) ? 1 : 0;
+                                });
+                              });
+  }
+
+  std::size_t
+  getCounts(sycl::buffer<Integer>& buf0)
+  {
+    auto q = m_env->internal()->queue();
+    auto n0 = buf0.size() - 1;
+    sycl::buffer<std::size_t> sizes{ sycl::range<1>{ 1 } };
+    q.submit([&](sycl::handler& cgh)
+             {
+              sycl::accessor a0{ buf0, cgh, sycl::read_only };
+              sycl::accessor s{ sizes,   cgh, sycl::write_only, sycl::no_init };
+              cgh.single_task([=] { s[0] = a0[n0] ; });
+             });
+
+    std::size_t nnz0;
+    {
+      sycl::host_accessor h{ sizes, sycl::read_only };
+      nnz0 = h[0];
+    }
+    return nnz0;
+  }
+
+  std::tuple<std::size_t, std::size_t, std::size_t>
+  getCounts(sycl::buffer<Integer>& buf0,
+            sycl::buffer<Integer>& buf1,
+            sycl::buffer<Integer>& buf2)
+  {
+    auto q = m_env->internal()->queue();
+    auto n0 = buf0.size() - 1;
+    auto n1 = buf1.size() - 1;
+    auto n2 = buf2.size() - 1;
+    sycl::buffer<std::size_t> sizes{ sycl::range<1>{ 3 } };
+    q.submit([&](sycl::handler& cgh) {
+      sycl::accessor a0{ buf0, cgh, sycl::read_only };
+      sycl::accessor a1{ buf1, cgh, sycl::read_only };
+      sycl::accessor a2{ buf2, cgh, sycl::read_only };
+      sycl::accessor s{ sizes,   cgh, sycl::write_only, sycl::no_init };
+      cgh.single_task([=] { s[0] = a0[n0]; s[1] = a1[n1]; s[2] = a2[n2]; });
+    });
+
+    std::size_t nnz0, nnz1, nnz2;
+    {
+      sycl::host_accessor h{ sizes, sycl::read_only };
+      nnz0 = h[0]; nnz1 = h[1]; nnz2 = h[2];
+    }
+    return std::make_tuple(nnz0, nnz1, nnz2);
+  }
+
+  // Pour obtenir le total, l'appelant réserve un élément de plus, initialisé à 0 :
+  // après le scan, buf[m-1] contient la somme des m-1 premiers.
+  template <typename T>
+  void exclusiveScanInPlace(sycl::buffer<T>& buf, const size_t m)
+  {
+    auto q = m_env->internal()->queue();
+
+    constexpr size_t WG  = 256;
+    constexpr size_t WG2 = 1024;
+    const size_t nblocks = (m + WG - 1) / WG;
+    sycl::buffer<T> bsum{ sycl::range<1>{ nblocks } };
+
+    // 1. scan local + somme par groupe
+    q.submit([&](sycl::handler& cgh)
+             {
+                sycl::accessor a { buf,  cgh, sycl::read_write };
+                sycl::accessor bs{ bsum, cgh, sycl::write_only, sycl::no_init };
+                cgh.parallel_for(
+                    sycl::nd_range<1>{ nblocks * WG, WG },
+                    [=](sycl::nd_item<1> it)
+                    {
+                      const size_t i = it.get_global_id(0);
+                      const T v   = (i < m) ? a[i] : T{0};
+                      const T ex  = sycl::exclusive_scan_over_group(it.get_group(), v, sycl::plus<T>());
+                      const T tot = sycl::reduce_over_group(it.get_group(), v, sycl::plus<T>());
+                      if (i < m) a[i] = ex;
+                      if (it.get_local_id(0) == 0) bs[it.get_group(0)] = tot;
+                    });
+              });
+
+    // 2. scan exclusif des sommes par groupe (un seul work-group, boucle sur les blocs)
+    q.submit([&](sycl::handler& cgh)
+             {
+                sycl::accessor bs{ bsum, cgh, sycl::read_write };
+                cgh.parallel_for(sycl::nd_range<1>{ WG2, WG2 },
+                  [=](sycl::nd_item<1> it)
+                  {
+                    auto g = it.get_group();
+                    const size_t lid = it.get_local_id(0);
+                    T carry = 0;
+                    for (size_t base = 0; base < nblocks; base += WG2) {
+                      const size_t idx = base + lid;
+                      const T v  = (idx < nblocks) ? bs[idx] : T{0};
+                      const T ex = sycl::exclusive_scan_over_group(g, v, sycl::plus<T>());
+                      const T t  = sycl::reduce_over_group(g, v, sycl::plus<T>());
+                      if (idx < nblocks) bs[idx] = carry + ex;
+                      carry += t;
+                    }
+                  });
+              });
+
+    // 3. ajout de l'offset du groupe
+    q.submit([&](sycl::handler& cgh)
+             {
+                sycl::accessor a{ buf, cgh, sycl::read_write };
+                sycl::accessor bs{ bsum, cgh, sycl::read_only };
+                cgh.parallel_for(
+                    sycl::nd_range<1>{ nblocks * WG, WG },
+                    [=](sycl::nd_item<1> it)
+                    {
+                      const size_t i = it.get_global_id(0);
+                      if (i < m) a[i] += bs[it.get_group(0)];
+                    });
+              });
+  }
+
+  void fillCols(sycl::buffer<Integer>& parent_bkcol,
+                sycl::buffer<Integer>& parent_bcols,
+                sycl::buffer<Integer>& parent_lids,
+                sycl::buffer<Integer>& old2new_uid,
+                sycl::buffer<Integer>& filter,
+                sycl::buffer<Integer>& kcol,
+                sycl::buffer<Integer>& cols,
+                sycl::buffer<Integer>& p_bkcol,
+                std::size_t nrows,
+                int pack_size)
+  {
+     if (nrows <= 0) return;
+
+     auto& q = m_env->internal()->queue();
+     q.submit([&](sycl::handler& cgh)
+              {
+                 sycl::accessor pkcol     { parent_bkcol,  cgh, sycl::read_only };
+                 sycl::accessor pcols     { parent_bcols,  cgh, sycl::read_only };
+                 sycl::accessor plid      { parent_lids,  cgh, sycl::read_only };
+                 sycl::accessor filt      { filter,       cgh, sycl::read_only };
+                 sycl::accessor o2n       { old2new_uid,  cgh, sycl::read_only };
+                 sycl::accessor a_kcol    { kcol,         cgh, sycl::read_only };
+                 sycl::accessor o_cols    { cols,         cgh, sycl::write_only, sycl::no_init };
+                 sycl::accessor o_p_bkcol { p_bkcol,      cgh, sycl::write_only, sycl::no_init };
+
+                 cgh.parallel_for(
+                     sycl::range<1>{ nrows },
+                     [=](sycl::id<1> idx)
+                     {
+                       const size_t irow = idx[0];
+                       const Integer parent_id  = plid[irow];
+                       const Integer parent_bid = parent_id / pack_size;
+                       const Integer parent_lid = parent_id % pack_size;
+                       const Integer kstart     = pkcol[parent_bid];
+                       const Integer kend       = pkcol[parent_bid + 1];
+
+                       // partie locale -> cols, à partir de kcol[irow]
+                       Integer out = a_kcol[irow];
+                       for (Integer k = kstart; k < kend; ++k)
+                       {
+                         const Integer col = pcols[k*pack_size+parent_lid];
+                         if (col >= 0 && filt[col] == 1)
+                         {
+                           o_cols[out]      = o2n[col];
+                           o_p_bkcol[out++] = k ;
+                         }
+                       }
+                     });
+             });
+  }
+
+  void fillCols(sycl::buffer<Integer>& parent_bkcol,
+                sycl::buffer<Integer>& parent_bcols,
+                sycl::buffer<Integer>& parent_local_row_sizes,
+                sycl::buffer<Integer>& parent_ext_bkcol,
+                sycl::buffer<Integer>& parent_ext_bcols,
+                sycl::buffer<Integer>& parent_lids,
+                sycl::buffer<Integer>& old2new_uid,
+                sycl::buffer<Integer>& iface,
+                sycl::buffer<Integer>& parent_iface,
+                sycl::buffer<Integer>& ext_off,
+                sycl::buffer<Integer>& filter,
+                sycl::buffer<Integer>& kcol,
+                sycl::buffer<Integer>& cols,
+                sycl::buffer<Integer>& p_bkcol,
+                sycl::buffer<Integer>& interface_ids,
+                sycl::buffer<Integer>& ext_kcol,
+                sycl::buffer<Integer>& ext_cols,
+                sycl::buffer<Integer>& ext_p_bkcol,
+                std::size_t nrows,
+                std::size_t interface_nrows,
+                std::size_t ext_nnz,
+                int pack_size)
+  {
+    if (nrows <= 0) return;
+
+    auto q = m_env->internal()->queue();
+    q.submit([&](sycl::handler& cgh)
+             {
+               sycl::accessor pkcol    { parent_bkcol,    cgh, sycl::read_only };
+               sycl::accessor pcols    { parent_bcols,    cgh, sycl::read_only };
+               sycl::accessor plrs     { parent_local_row_sizes, cgh, sycl::read_only };
+               sycl::accessor p_ebkcol { parent_ext_bkcol,cgh, sycl::read_only };
+               sycl::accessor p_ebcols { parent_ext_bcols,cgh, sycl::read_only };
+               sycl::accessor plid     { parent_lids,    cgh, sycl::read_only };
+               sycl::accessor filt     { filter,         cgh, sycl::read_only };
+               sycl::accessor o2n      { old2new_uid,    cgh, sycl::read_only };
+               sycl::accessor a_kcol   { kcol,           cgh, sycl::read_only };
+               sycl::accessor a_ext    { ext_off,        cgh, sycl::read_only };
+               sycl::accessor a_ifc    { iface,          cgh, sycl::read_only };
+               sycl::accessor a_p_ifc  { parent_iface,   cgh, sycl::read_only };
+               sycl::accessor o_cols   { cols,           cgh, sycl::write_only, sycl::no_init };
+               sycl::accessor o_pbkcol { p_bkcol,         cgh, sycl::write_only, sycl::no_init };
+               sycl::accessor o_ekcol  { ext_kcol,       cgh, sycl::write_only, sycl::no_init };
+               sycl::accessor o_irids  { interface_ids,  cgh, sycl::write_only, sycl::no_init };
+               sycl::accessor o_ecols  { ext_cols,       cgh, sycl::write_only, sycl::no_init };
+               sycl::accessor o_epbkcol{ ext_p_bkcol,    cgh, sycl::write_only, sycl::no_init };
+
+               cgh.parallel_for(sycl::range<1>{ nrows },
+                                [=](sycl::id<1> idx)
+                                {
+                                   const size_t irow        = idx[0];
+                                   const Integer parent_id  = plid[irow];
+                                   const Integer parent_bid = parent_id / pack_size;
+                                   const Integer parent_lid = parent_id % pack_size;
+                                   const Integer kstart     = pkcol[parent_bid];
+                                   const Integer kend       = pkcol[parent_bid + 1];
+                                   const Integer lsz        = plrs[parent_id];
+
+                                   // partie locale -> cols, à partir de kcol[irow]
+                                   Integer out = a_kcol[irow];
+                                   for (Integer k = kstart; k < kstart + lsz; ++k)
+                                   {
+                                     const Integer col = pcols[k*pack_size+parent_lid];
+                                     if (filt[col] == 1)
+                                     {
+                                       o_cols[out]     = o2n[col];
+                                       o_pbkcol[out++] = k;
+                                     }
+                                   }
+
+                                   // partie externe -> ext_cols, seulement pour les lignes d'interface
+                                   const Integer eoff = a_ext[irow];
+                                   if (a_ext[irow + 1] > eoff)
+                                   {
+                                     const Integer j           = a_ifc[irow];
+                                     const Integer p_j         = a_p_ifc[j];
+                                     const Integer p_j_bid     = p_j / pack_size;
+                                     const Integer p_j_lid     = p_j % pack_size;
+                                     const Integer ext_kstart  = p_ebkcol[p_j_bid];
+                                     const Integer ext_kend    = p_ebkcol[p_j_bid + 1];
+                                     o_irids[j]                = static_cast<Integer>(irow);
+                                     o_ekcol[j]                = eoff;
+                                     Integer oe                = eoff;
+                                     for (Integer k = ext_kstart ; k < ext_kend; ++k)
+                                     {
+                                       const Integer col = p_ebcols[k*pack_size+p_j_lid];
+                                       if (filt[col] == 1)
+                                       {
+                                         o_ecols[oe]     = o2n[col];
+                                         o_epbkcol[oe++] = k ;
+                                       }
+                                     }
+                                   }
+                                   if (irow == 0) o_ekcol[interface_nrows] = ext_nnz;   // dernier élément de ext_kcol
+                                 });
+             });
   }
 
   template <typename T>

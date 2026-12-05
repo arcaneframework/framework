@@ -20,7 +20,7 @@
       <cartesian>
         <origine>0. 0. 0.</origine>
         <nsd>2 1 1</nsd>
-        <lx nx="100">1.</lx>
+        <lx nx="10">1.</lx>
         <ly ny="10">1.</ly>
         <lz nz="10">1.</lz>
       </cartesian>
@@ -45,7 +45,7 @@
         <backend>SimpleCSR</backend>
         <solver>BCGS</solver>
         <preconditioner>CxrAMG</preconditioner>
-        <relax-solver>FILU0</relax-solver>
+        <relax-solver>ILU0</relax-solver>
         <amg-solver name="HypreSolver">
            <solver>AMG</solver>
            <preconditioner>None</preconditioner>
