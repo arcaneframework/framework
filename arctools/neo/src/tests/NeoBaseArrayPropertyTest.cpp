@@ -24,6 +24,7 @@
 TEST(NeoTestArrayProperty, test_mesh_array_property) {
   auto mesh_array_property = Neo::MeshArrayPropertyT<Neo::utils::Int32>{ "test_mesh_array_property" };
   EXPECT_EQ(mesh_array_property.name(), "test_mesh_array_property");
+  EXPECT_TRUE(mesh_array_property.isEmpty());
   // check assert (debug only)
 #ifndef _MS_REL_ // if constepxr still experiencing problems with MSVC
 #ifdef USE_GTEST_DEATH_TEST
