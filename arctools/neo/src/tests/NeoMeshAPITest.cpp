@@ -348,6 +348,7 @@ TEST(NeoMeshApiTest, AddItemConnectivity) {
   EXPECT_EQ(&cell_family, &cell_to_dofs.source_family);
   EXPECT_EQ(&dof_family, &cell_to_dofs.target_family);
   EXPECT_EQ(cell_to_dofs.maxNbConnectedItems(), *std::max_element(nb_dof_per_cell.begin(), nb_dof_per_cell.end()));
+  EXPECT_TRUE(std::ranges::equal(cell_to_dofs.sizes(),nb_dof_per_cell));
   auto connected_dofs = cell_to_dofs.connectivity_value.constView();
   std::vector<Neo::utils::Int32> cell_dofs_lids_ref = dof_family.itemUniqueIdsToLocalids(cell_dofs_ref);
   EXPECT_TRUE(std::equal(connected_dofs.begin(), connected_dofs.end(), cell_dofs_lids_ref.begin()));
