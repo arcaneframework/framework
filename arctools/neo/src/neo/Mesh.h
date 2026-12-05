@@ -93,6 +93,8 @@ class Mesh
 
     auto begin() const noexcept {return connectivity_value.begin();}
     auto end() const noexcept {return connectivity_value.end();}
+
+    auto sizes() const noexcept {return connectivity_value.sizes();}
   };
 
   enum class ConnectivityOperation
