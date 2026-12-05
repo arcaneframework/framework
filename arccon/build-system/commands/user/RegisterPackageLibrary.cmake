@@ -178,13 +178,23 @@ function(arccon_register_cmake_config_target package_name)
 
   set(_TARGET_NAME ${ARGS_CONFIG_TARGET_NAME})
   set(_ALIAS_NAME arccon::${package_name})
+
+  # Search if the target name is already an alias. If this the case we use
+  # the original target name because in CMake we can not do an alias of an alias.
+  get_target_property(_ORIG_TARGET_NAME ${_TARGET_NAME} ALIASED_TARGET)
+  if (NOT _ORIG_TARGET_NAME)
+    set(_ORIG_TARGET_NAME ${_TARGET_NAME})
+  else()
+    message(STATUS "Target '${_TARGET_NAME}' is an alias to '${_ORIG_TARGET_NAME}'")
+  endif()
+
   # ATTENTION: Cet alias ne fonctionne que dans le 'CMakeLists.txt' appelant cette
   # fonction ou un sous-répertoire. Pour cette raison son usage est obsolète et sera
   # supprimé dans une version ultérieure de Arccon
-  add_library(${_ALIAS_NAME} ALIAS ${_TARGET_NAME})
+  add_library(${_ALIAS_NAME} ALIAS ${_ORIG_TARGET_NAME})
 
-  message(STATUS "Registering CMake imported target '${_TARGET_NAME}' as target '${_ALIAS_NAME}'")
-  arccon_internal_set_package_name_and_targets(NAME ${package_name} TARGETS ${_TARGET_NAME})
+  message(STATUS "Registering CMake imported target '${_ORIG_TARGET_NAME}' as target '${_ALIAS_NAME}'")
+  arccon_internal_set_package_name_and_targets(NAME ${package_name} TARGETS ${_ORIG_TARGET_NAME})
 endfunction()
 
 # ----------------------------------------------------------------------------
