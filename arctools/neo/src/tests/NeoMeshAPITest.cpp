@@ -878,7 +878,7 @@ TEST(NeoMeshAPITest,ChangeConnectivityKeepingExistingValues) {
   auto& cell_family = mesh.addFamily(Neo::ItemKind::IK_Cell, "cell_family");
   auto& dof_family = mesh.addFamily(Neo::ItemKind::IK_Dof, "dof_family");
   std::vector<Neo::utils::Int64> cell_uids{ 0, 1 };
-  std::vector<Neo::utils::Int64> dof_uids{ 0, 1, 2, 3, 4 };
+  std::vector<Neo::utils::Int64> dof_uids{ 0, 1, 2, 3, 4, 5 };
   std::vector<Neo::utils::Int64> cell_dofs{ 0, 1, 2, 3, 0, 4 };
   std::vector<Neo::utils::Int64> cell_dofs2{ 3, 4, 1, 2};
   std::vector<Neo::utils::Int32> cell_nb_added_connected_item{2,2};
@@ -886,7 +886,7 @@ TEST(NeoMeshAPITest,ChangeConnectivityKeepingExistingValues) {
   auto future_dofs = Neo::FutureItemRange{};
   mesh.scheduleAddItems(cell_family, cell_uids, future_cells);
   mesh.scheduleAddItems(dof_family, dof_uids, future_dofs);
-  // Add en two identical connectivities
+  // Add in two identical connectivities
   mesh.scheduleAddConnectivity(cell_family, future_cells, dof_family, 3,
                                cell_dofs, "cell_to_dofs1");
   mesh.scheduleAddConnectivity(cell_family, future_cells, dof_family, 3,
@@ -900,7 +900,6 @@ TEST(NeoMeshAPITest,ChangeConnectivityKeepingExistingValues) {
   mesh.scheduleAddConnectivity(cell_family, future_cells, dof_family, cell_nb_added_connected_item,
                                cell_dofs2, "cell_to_dofs2",Neo::Mesh::ConnectivityOperation::ModifyAndReplaceExisting);
   mesh.applyScheduledOperations();
-  //Check modification: todo
   auto connectivity_with_add = mesh.getConnectivity(cell_family,dof_family,"cell_to_dofs1");
   auto connectivity_with_replace = mesh.getConnectivity(cell_family,dof_family,"cell_to_dofs2");
   std::vector<Neo::utils::Int32> ref_values_with_add{0,1,2,3,4,3,0,4,1,2};
@@ -910,9 +909,68 @@ TEST(NeoMeshAPITest,ChangeConnectivityKeepingExistingValues) {
   std::vector<Neo::utils::Int32> values_with_replace;
   std::ranges::copy(connectivity_with_add,std::back_inserter(values_with_add));
   std::ranges::copy(connectivity_with_replace,std::back_inserter(values_with_replace));
-  std::ranges::copy(values_with_add,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "--- connectivity with add ---\n";  std::ranges::copy(values_with_add,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
   std::cout << "\n";
+  std::cout << "--- ref values with add ---\n";  std::ranges::copy(ref_values_with_add,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  std::cout << "--- connectivity with replace ---\n";
   std::ranges::copy(values_with_replace,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  std::cout << "--- ref values with replace ---\n";  std::ranges::copy(ref_values_with_replace,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
   EXPECT_TRUE(std::ranges::equal(values_with_add,ref_values_with_add));
   EXPECT_TRUE(std::ranges::equal(values_with_replace,ref_values_with_replace));
+  // try to add in an empty connectivity
+  mesh.scheduleAddConnectivity(cell_family, future_cells, dof_family, cell_nb_added_connected_item,
+                               cell_dofs2, "cell_to_dofs3",Neo::Mesh::ConnectivityOperation::ModifyAndAddToExisting);
+  mesh.applyScheduledOperations();
+  std::vector<Neo::utils::Int32> ref_values{3,4,1,2};
+  auto connectivity_with_add_on_empty = mesh.getConnectivity(cell_family,dof_family,"cell_to_dofs3");
+  std::vector<Neo::utils::Int32> values_with_add_on_empty;
+  std::ranges::copy(connectivity_with_add_on_empty,std::back_inserter(values_with_add_on_empty));
+  std::ranges::copy(connectivity_with_add_on_empty,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  EXPECT_TRUE(std::ranges::equal(values_with_add_on_empty,ref_values));
+  // try to add a new connected item
+  std::vector<Neo::utils::Int64> cell_dofs3{ 3, 5, 5, 2};
+  mesh.scheduleAddConnectivity(cell_family, future_cells, dof_family, cell_nb_added_connected_item,
+                               cell_dofs3, "cell_to_dofs2",Neo::Mesh::ConnectivityOperation::ModifyAndAddToExisting);
+  mesh.scheduleAddConnectivity(cell_family, future_cells, dof_family, cell_nb_added_connected_item,
+                              cell_dofs3, "cell_to_dofs3",Neo::Mesh::ConnectivityOperation::ModifyAndReplaceExisting);
+  mesh.applyScheduledOperations();
+  std::vector<Neo::utils::Int32> ref_values_with_add_and_new_item{3,4,5,1,2,5};
+  std::vector<Neo::utils::Int32> ref_values_with_replace_and_new_item{3,5,5,2};
+  auto connectivity_with_add_and_new_item = mesh.getConnectivity(cell_family,dof_family,"cell_to_dofs2");
+  auto connectivity_with_replace_and_new_item = mesh.getConnectivity(cell_family,dof_family,"cell_to_dofs3");
+  std::vector<Neo::utils::Int32> values_with_add_and_new_item;
+  std::vector<Neo::utils::Int32> values_with_replace_and_new_item;
+  std::ranges::copy(connectivity_with_add_and_new_item,std::back_inserter(values_with_add_and_new_item));
+  std::ranges::copy(connectivity_with_replace_and_new_item,std::back_inserter(values_with_replace_and_new_item));
+  std::cout << "--- connectivity with add and new items ---\n";
+  std::ranges::copy(values_with_add_and_new_item,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  std::cout << "--- ref values with add and new items ---\n";
+  std::ranges::copy(ref_values_with_add_and_new_item,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  std::cout << "--- connectivity with replace and new items ---\n";
+  std::ranges::copy(values_with_replace_and_new_item,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  std::cout << "--- ref values with add and new items ---\n";
+  std::ranges::copy(ref_values_with_replace_and_new_item,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  std::vector<int> ref_sizes{3,3};
+  EXPECT_TRUE(std::ranges::equal(values_with_add_and_new_item,ref_values_with_add_and_new_item));
+  EXPECT_TRUE(std::ranges::equal(values_with_replace_and_new_item,ref_values_with_replace_and_new_item));
+  EXPECT_TRUE(std::ranges::equal(connectivity_with_add_and_new_item.sizes(),ref_sizes));
+  // add an existing item (must not be added)
+  std::vector<Neo::utils::Int64> cell_dofs4{ 5, 3, 2, 5};
+  mesh.scheduleAddConnectivity(cell_family, future_cells, dof_family, cell_nb_added_connected_item,
+                               cell_dofs4, "cell_to_dofs3",Neo::Mesh::ConnectivityOperation::ModifyAndAddToExisting);
+  std::cout << "--- connectivity with add and only existing items ---\n";
+  auto connectivity_with_add_only_existing_item = connectivity_with_replace_and_new_item;
+  std::ranges::copy(connectivity_with_add_only_existing_item,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  std::cout << "--- ref values with add and only existing items ---\n";
+  auto ref_values_with_add_only_existing_item = std::move(ref_values_with_replace_and_new_item);
+  std::ranges::copy(ref_values_with_add_only_existing_item,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  EXPECT_TRUE(std::ranges::equal(connectivity_with_add_only_existing_item,ref_values_with_add_only_existing_item));
 }
