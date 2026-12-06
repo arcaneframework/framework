@@ -233,6 +233,10 @@ cmake -DARCANE_ACCELERATOR_MODE=SYCL \
 ...
 ~~~
 
+The SYCL compiler and these flags are given to the codes using %Arcane
+by the variables `ARCCORE_SYCL_COMPILER_HINT` and `ARCCORE_SYCL_FLAGS_HINT`
+of the CMake configuration file of Arccore (`ArccoreConfig.cmake`).
+
 The cooperative launch of the kernels and the version 1 of the reducers are
 not available with SYCL.
 
