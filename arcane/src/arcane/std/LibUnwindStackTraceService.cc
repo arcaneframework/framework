@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* LibUnwindStackTraceService.cc                               (C) 2000-2025 */
+/* LibUnwindStackTraceService.cc                               (C) 2000-2026 */
 /*                                                                           */
 /* Function call trace service using 'libunwind'.                            */
 /*---------------------------------------------------------------------------*/
@@ -52,6 +52,8 @@
 
 namespace Arcane
 {
+extern "C++" void
+_checkInitLibUnwind();
 
 struct DebugSourceInfo
 {
@@ -414,6 +416,8 @@ _getGDBStack()
 StackTrace LibUnwindStackTraceService::
 stackTrace(int first_function)
 {
+  _checkInitLibUnwind();
+
   unw_cursor_t cursor;
   unw_context_t uc;
 
@@ -488,6 +492,8 @@ stackTrace(int first_function)
 StackTrace LibUnwindStackTraceService::
 stackTraceFunction(int function_index)
 {
+  _checkInitLibUnwind();
+
   unw_cursor_t cursor;
   unw_context_t uc;
   unw_word_t ip;
@@ -539,6 +545,8 @@ _backtraceStackFrame(int first_function)
 StackTrace LibUnwindStackTraceService::
 _backtraceStackTrace(const FixedStackFrameArray& stack_frames)
 {
+  _checkInitLibUnwind();
+
   const size_t buf_size = 100;
   char hexa[buf_size + 1];
 
@@ -560,7 +568,6 @@ _backtraceStackTrace(const FixedStackFrameArray& stack_frames)
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
-
 /*!
  * \brief Generates a list of file names and offsets for a call stack.
  *
@@ -574,6 +581,8 @@ _backtraceStackTrace(const FixedStackFrameArray& stack_frames)
 String LibUnwindStackTraceService::
 _generateFileAndOffset(const FixedStackFrameArray& stack_frames)
 {
+  _checkInitLibUnwind();
+
   const size_t buf_size = 100;
   char hexa[buf_size + 1];
 
@@ -708,6 +717,36 @@ stackTrace(ConstArrayView<StackFrame> frames)
   //args.addArguments("--print-source-context-lines=5");
   Process::execute(args);
   return String(args.outputBytes());
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+namespace
+{
+  std::once_flag libundinw_once_flag;
+}
+
+extern "C++" void
+_checkInitLibUnwind()
+{
+  // Do a first unwinding protected by a mutex.
+  // From version 1.8.0 to 1.8.3, 'libunwind' creates a pipe at its first use
+  // and two threads doing it at the same time may raise SIGPIPE.
+  // The floating point environment is restored afterwards because
+  // 'unw_getcontext()' masks the floating point exceptions of the x87 unit.
+  auto func = []() {
+    //std::fenv_t fp_env;
+    //std::fegetenv(&fp_env);
+    unw_context_t uc;
+    unw_cursor_t cursor;
+    unw_getcontext(&uc);
+    unw_init_local(&cursor, &uc);
+    unw_step(&cursor);
+    //std::fesetenv(&fp_env);
+  };
+
+  // Ensure this is called only once and protects against concurrent calls.
+  std::call_once(libundinw_once_flag, func);
 }
 
 /*---------------------------------------------------------------------------*/
