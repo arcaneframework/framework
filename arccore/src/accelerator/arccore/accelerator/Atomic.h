@@ -155,6 +155,8 @@ class AtomicImpl
 #elif defined(ARCCORE_DEVICE_TARGET_SYCL)
     return SyclAtomic<Operation>::apply(ptr, value);
 #else
+    // With the generic target of AdaptiveCpp, this pass also compiles the device code
+    ARCCORE_IF_DEVICE_CODE(return SyclAtomic<Operation>::apply(ptr, value));
     return HostAtomic<Operation>::apply(ptr, value);
 #endif
   }
