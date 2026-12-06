@@ -17,8 +17,6 @@
 #include "arccore/base/NotImplementedException.h"
 #include "arccore/base/NotSupportedException.h"
 
-#include "arccore/common/AlignedMemoryAllocator.h"
-#include "arccore/common/AllocatedMemoryInfo.h"
 #include "arccore/common/internal/MemoryUtilsInternal.h"
 #include "arccore/common/internal/IMemoryResourceMngInternal.h"
 
@@ -34,6 +32,7 @@
 #include "arccore/common/accelerator/internal/RunCommandImpl.h"
 #include "arccore/common/accelerator/internal/IRunQueueStream.h"
 #include "arccore/common/accelerator/internal/IRunQueueEventImpl.h"
+#include "arccore/common/accelerator/internal/AcceleratorMemoryAllocatorBase.h"
 
 namespace Arcane::Accelerator::Sycl
 {
@@ -62,111 +61,166 @@ namespace
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-/*!
- * \brief Base class for a specific 'Sycl' allocator.
- */
-class SyclMemoryAllocatorBase
-: public AlignedMemoryAllocator
+class ConcreteAllocator
 {
  public:
 
-  SyclMemoryAllocatorBase()
-  : AlignedMemoryAllocator(128)
-  {}
+  virtual ~ConcreteAllocator() = default;
 
-  bool hasRealloc(MemoryAllocationArgs) const override { return true; }
-  AllocatedMemoryInfo allocate(MemoryAllocationArgs args, Int64 new_size) override
+ public:
+
+  virtual void* _allocate(size_t new_size, sycl::queue& q) = 0;
+};
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+template <typename ConcreteAllocatorType>
+class UnderlyingAllocator
+: public AcceleratorMemoryAllocatorBase::IUnderlyingAllocator
+{
+ public:
+
+  UnderlyingAllocator() = default;
+
+ public:
+
+  void* allocateMemory(Int64 size) final
   {
-    sycl::queue& q = _defaultQueue();
-    void* out = nullptr;
-    _allocate(&out, new_size, args, q);
+    void* out = m_concrete_allocator._allocate(size, _defaultQueue());
     if (!out)
-      ARCCORE_FATAL("Can not allocate memory size={0}", new_size);
-    Int64 a = reinterpret_cast<Int64>(out);
-    if ((a % 128) != 0)
-      ARCCORE_FATAL("Bad alignment for SYCL allocator: offset={0}", (a % 128));
-    return { out, new_size };
+      ARCCORE_FATAL("Can not allocate memory size={0}", size);
+    return out;
   }
-  AllocatedMemoryInfo reallocate(MemoryAllocationArgs args, AllocatedMemoryInfo current_ptr, Int64 new_size) override
+  void freeMemory(void* ptr, [[maybe_unused]] Int64 size) final
   {
-    sycl::queue& q = _defaultQueue();
-    AllocatedMemoryInfo a = allocate(args, new_size);
-    q.submit([&](sycl::handler& cgh) {
-      cgh.memcpy(a.baseAddress(), current_ptr.baseAddress(), current_ptr.size());
-    });
-    q.wait();
-
-    deallocate(args, current_ptr);
-    return a;
+    sycl::free(ptr, _defaultQueue());
   }
-  void deallocate(MemoryAllocationArgs args, AllocatedMemoryInfo ptr) override
+
+  void doMemoryCopy(void* destination, const void* source, Int64 size) final
   {
-    sycl::queue& q = _defaultQueue();
-    _deallocate(ptr.baseAddress(), args, q);
+    _defaultQueue().memcpy(destination, source, size).wait();
   }
 
- protected:
+  eMemoryResource memoryResource() const final
+  {
+    return m_concrete_allocator.memoryResource();
+  }
 
-  virtual void _allocate(void** ptr, size_t new_size, MemoryAllocationArgs, sycl::queue& q) = 0;
-  virtual void _deallocate(void* ptr, MemoryAllocationArgs, sycl::queue& q) = 0;
+ public:
+
+  ConcreteAllocatorType m_concrete_allocator;
+};
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+class UnifiedMemoryConcreteAllocator
+: public ConcreteAllocator
+{
+ public:
+
+  void* _allocate(size_t new_size, sycl::queue& q) final
+  {
+    return sycl::malloc_shared(new_size, q);
+  }
+
+  constexpr eMemoryResource memoryResource() const { return eMemoryResource::UnifiedMemory; }
 };
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
 class UnifiedMemorySyclMemoryAllocator
-: public SyclMemoryAllocatorBase
+: public AcceleratorMemoryAllocatorBase
 {
- protected:
+ public:
 
-  void _allocate(void** ptr, size_t new_size, MemoryAllocationArgs, sycl::queue& q) override
+  UnifiedMemorySyclMemoryAllocator()
+  : AcceleratorMemoryAllocatorBase("UnifiedMemorySyclMemory", new UnderlyingAllocator<UnifiedMemoryConcreteAllocator>())
   {
-    *ptr = sycl::malloc_shared(new_size, q);
   }
-  void _deallocate(void* ptr, MemoryAllocationArgs, sycl::queue& q) override
+
+ public:
+
+  void initialize()
   {
-    sycl::free(ptr, q);
+    _doInitializeUVM(true);
   }
-  eMemoryResource memoryResource() const override { return eMemoryResource::UnifiedMemory; }
+};
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+class HostPinnedConcreteAllocator
+: public ConcreteAllocator
+{
+ public:
+
+  void* _allocate(size_t new_size, sycl::queue& q) final
+  {
+    return sycl::malloc_host(new_size, q);
+  }
+
+  constexpr eMemoryResource memoryResource() const { return eMemoryResource::HostPinned; }
 };
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
 class HostPinnedSyclMemoryAllocator
-: public SyclMemoryAllocatorBase
+: public AcceleratorMemoryAllocatorBase
 {
- protected:
+ public:
 
-  void _allocate(void** ptr, size_t new_size, MemoryAllocationArgs, sycl::queue& q) override
+  HostPinnedSyclMemoryAllocator()
+  : AcceleratorMemoryAllocatorBase("HostPinnedSyclMemory", new UnderlyingAllocator<HostPinnedConcreteAllocator>())
   {
-    // TODO: Make host-pinned
-    *ptr = sycl::malloc_host(new_size, q);
   }
-  void _deallocate(void* ptr, MemoryAllocationArgs, sycl::queue& q) override
+
+ public:
+
+  void initialize()
   {
-    sycl::free(ptr, q);
+    _doInitializeHostPinned(true);
   }
-  eMemoryResource memoryResource() const override { return eMemoryResource::HostPinned; }
+};
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+class DeviceConcreteAllocator
+: public ConcreteAllocator
+{
+ public:
+
+  void* _allocate(size_t new_size, sycl::queue& q) final
+  {
+    return sycl::malloc_device(new_size, q);
+  }
+
+  constexpr eMemoryResource memoryResource() const { return eMemoryResource::Device; }
 };
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
 class DeviceSyclMemoryAllocator
-: public SyclMemoryAllocatorBase
+: public AcceleratorMemoryAllocatorBase
 {
- protected:
+ public:
 
-  void _allocate(void** ptr, size_t new_size, MemoryAllocationArgs, sycl::queue& q) override
+  DeviceSyclMemoryAllocator()
+  : AcceleratorMemoryAllocatorBase("DeviceSyclMemoryAllocator", new UnderlyingAllocator<DeviceConcreteAllocator>())
   {
-    *ptr = sycl::malloc_device(new_size, q);
   }
-  void _deallocate(void* ptr, MemoryAllocationArgs, sycl::queue& q) override
+
+ public:
+
+  void initialize()
   {
-    sycl::free(ptr, q);
+    _doInitializeDevice(true);
   }
-  eMemoryResource memoryResource() const override { return eMemoryResource::Device; }
 };
 
 /*---------------------------------------------------------------------------*/
@@ -178,6 +232,23 @@ namespace
   HostPinnedSyclMemoryAllocator host_pinned_sycl_memory_allocator;
   DeviceSyclMemoryAllocator device_sycl_memory_allocator;
 } // namespace
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+void initializeSyclMemoryAllocators()
+{
+  unified_memory_sycl_memory_allocator.initialize();
+  device_sycl_memory_allocator.initialize();
+  host_pinned_sycl_memory_allocator.initialize();
+}
+
+void finalizeSyclMemoryAllocators(ITraceMng* tm)
+{
+  unified_memory_sycl_memory_allocator.finalize(tm);
+  device_sycl_memory_allocator.finalize(tm);
+  host_pinned_sycl_memory_allocator.finalize(tm);
+}
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -479,10 +550,9 @@ class SyclRunnerRuntime
   sycl::queue& defaultQueue() const { return *m_default_queue; }
   sycl::device& defaultDevice() const { return *m_default_device; }
 
-  void finalize(ITraceMng*) override
+  void finalize(ITraceMng* tm) override
   {
-    // Removes the global queue used for allocations.
-    global_default_queue = sycl::queue{};
+    finalizeSyclMemoryAllocators(tm);
   }
 
  private:
@@ -586,6 +656,15 @@ namespace
 {
 Arcane::Accelerator::Sycl::SyclRunnerRuntime global_sycl_runtime;
 Arcane::Accelerator::Sycl::SyclMemoryCopier global_sycl_memory_copier;
+
+void _setAllocator(Arcane::Accelerator::AcceleratorMemoryAllocatorBase* allocator)
+{
+  using namespace Arcane;
+  IMemoryResourceMngInternal* mrm = MemoryUtils::getDataMemoryResourceMng()->_internal();
+  eMemoryResource mem = allocator->memoryResource();
+  mrm->setAllocator(mem, allocator);
+  mrm->setMemoryPool(mem, allocator->memoryPool());
+}
 } // namespace
 
 /*---------------------------------------------------------------------------*/
@@ -624,13 +703,14 @@ arcaneRegisterAcceleratorRuntimesycl(Arcane::Accelerator::RegisterRuntimeInfo& i
   using namespace Arcane::Accelerator::Sycl;
   Arcane::Accelerator::Impl::setUsingSYCLRuntime(true);
   Arcane::Accelerator::Impl::setSYCLRunQueueRuntime(&global_sycl_runtime);
+  initializeSyclMemoryAllocators();
   MemoryUtils::setAcceleratorHostMemoryAllocator(&unified_memory_sycl_memory_allocator);
   MemoryUtils::setDefaultDataMemoryResource(eMemoryResource::UnifiedMemory);
   IMemoryResourceMngInternal* mrm = MemoryUtils::getDataMemoryResourceMng()->_internal();
   mrm->setIsAccelerator(true);
-  mrm->setAllocator(eMemoryResource::UnifiedMemory, &unified_memory_sycl_memory_allocator);
-  mrm->setAllocator(eMemoryResource::HostPinned, &host_pinned_sycl_memory_allocator);
-  mrm->setAllocator(eMemoryResource::Device, &device_sycl_memory_allocator);
+  _setAllocator(&unified_memory_sycl_memory_allocator);
+  _setAllocator(&host_pinned_sycl_memory_allocator);
+  _setAllocator(&device_sycl_memory_allocator);
   mrm->setCopier(&global_sycl_memory_copier);
   global_sycl_runtime.fillDevicesAndSetDefaultQueue(init_info.isVerbose());
   global_default_queue = global_sycl_runtime.defaultQueue();
