@@ -101,6 +101,8 @@ class UnderlyingAllocator
 
   void doMemoryCopy(void* destination, const void* source, Int64 size) final
   {
+    if (size == 0)
+      return;
     _defaultQueue().memcpy(destination, source, size).wait();
   }
 
@@ -287,8 +289,9 @@ class SyclRunQueueStream
   void copyMemory(const MemoryCopyArgs& args) override
   {
     auto source_bytes = args.source().bytes();
-    m_sycl_stream->memcpy(args.destination().data(), source_bytes.data(),
-                          source_bytes.size());
+    if (source_bytes.size() != 0)
+      m_sycl_stream->memcpy(args.destination().data(), source_bytes.data(),
+                            source_bytes.size());
     if (!args.isAsync())
       this->barrier();
   }
@@ -668,6 +671,8 @@ copy(ConstMemoryView from, [[maybe_unused]] eMemoryResource from_mem,
     queue->copyMemory(MemoryCopyArgs(to.bytes(), from.bytes()).addAsync(queue->isAsync()));
     return;
   }
+  if (from.bytes().size() == 0)
+    return;
   _defaultQueue().memcpy(to.data(), from.data(), from.bytes().size()).wait();
 }
 
