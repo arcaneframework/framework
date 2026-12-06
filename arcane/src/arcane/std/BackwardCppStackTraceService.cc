@@ -40,6 +40,12 @@ namespace Arcane
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
+extern "C++" void
+_checkInitLibUnwind();
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
 class BackwardCppStackTraceService
 : public TraceAccessor
 , public IStackTraceService
@@ -104,6 +110,8 @@ class BackwardCppStackTraceService
 StackTrace BackwardCppStackTraceService::
 stackTrace(int first_function)
 {
+  _checkInitLibUnwind();
+
   StringBuilder message;
   FixedStackFrameArray stack_frames;
   constexpr size_t hexa_buf_size = 100;
@@ -172,6 +180,8 @@ stackTrace(int first_function)
 StackTrace BackwardCppStackTraceService::
 stackTraceFunction(int function_index)
 {
+  _checkInitLibUnwind();
+
   backward::StackTrace st;
   st.skip_n_firsts(function_index);
   st.load_here(1);
