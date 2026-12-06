@@ -25,6 +25,9 @@ if (Neo_FOUND)
 endif ()
 
 arcane_find_package(hiredis QUIET)
+# As in 'arcane/lima', HDF5 is found before Lima. Otherwise 'FindLima' resets
+# 'HDF5_FOUND' if the C++ component of HDF5 is missing.
+arcane_find_package(HDF5)
 arcane_find_package(Lima)
 if (Lima_FOUND)
   set(TEST_LIBS ${TEST_LIBS} Lima::Lima)
