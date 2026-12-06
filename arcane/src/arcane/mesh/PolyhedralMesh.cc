@@ -770,11 +770,9 @@ namespace mesh
     {
       switch (connectivity_update_policy) {
       case PolyhedralTools::ConnectivityUpdatePolicy::AddToExistingConnectivities :
-        return Neo::Mesh::ConnectivityOperation::Modify;
-        // return Neo::Mesh::ConnectivityOperation::ModifyAndAddToExisting;
+        return Neo::Mesh::ConnectivityOperation::ModifyAndAddToExisting;
       case PolyhedralTools::ConnectivityUpdatePolicy::ReplaceExistingConnectivities:
-        return Neo::Mesh::ConnectivityOperation::Modify;
-// v      return Neo::Mesh::ConnectivityOperation::ModifyAndReplaceExisting;
+        return Neo::Mesh::ConnectivityOperation::ModifyAndReplaceExisting;
       }
     }
 
@@ -955,7 +953,7 @@ namespace mesh
         );
       }
       // Add an algorithm to remove items isolated after a connectivity update. Add it only once, when connectivity is added
-      if (operation == Neo::Mesh::ConnectivityOperation::Modify)
+      if (operation != Neo::Mesh::ConnectivityOperation::Add)
         return;
       auto isolated_item_property_name = m_mesh._isolatedItemLidsPropertyName(source_family, target_family);
       auto end_of_isolated_removal_property_name = std::string{ "EndOf" } + isolated_item_property_name;
