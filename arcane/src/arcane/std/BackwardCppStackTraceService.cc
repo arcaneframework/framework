@@ -71,6 +71,14 @@ class BackwardCppStackTraceService
 
   void build() override
   {
+    // The first unwinding is done here, before Arcane creates its threads.
+    // From version 1.8.0 to 1.8.3, 'libunwind' creates a pipe at its first use
+    // and two threads doing it at the same time may raise SIGPIPE.
+    {
+      backward::StackTrace st;
+      st.load_here(1);
+    }
+
     // 0 : Classic CallStack (function name only)
     // 1 : Classic CallStack with line number and file for classes/functions outside the Arcane namespace
     // 2 : (default) Classic CallStack with line number and file for all classes/functions
