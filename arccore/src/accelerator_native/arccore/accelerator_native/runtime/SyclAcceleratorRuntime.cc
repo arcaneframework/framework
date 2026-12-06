@@ -34,23 +34,29 @@
 
 namespace Arcane::Accelerator::Sycl
 {
-#define ARCCORE_SYCL_FUNC_NOT_HANDLED \
-  std::cout << "WARNING: SYCL: function not handled " << A_FUNCINFO << "\n"
-
 class SyclRunnerRuntime;
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-// This file is used for allocations.
-// It must therefore always exist because we do not know when
+// Starts the SYCL runtime when this library is loaded. At exit, the queues
+// below are then destroyed before the driver of the device shuts down.
+sycl::queue global_startup_queue;
+
+// Default queue of each device. They share one context.
+// These queues are used for allocations.
+// They must therefore always exist because we do not know when
 // the last deallocation will occur.
-sycl::queue global_default_queue;
+std::vector<sycl::queue> global_default_queues;
 namespace
 {
+  //! Current device of the thread
+  thread_local Int32 global_current_device = 0;
+
+  //! Default queue of the current device of the thread
   sycl::queue& _defaultQueue()
   {
-    return global_default_queue;
+    return global_default_queues[global_current_device];
   }
 } // namespace
 
@@ -440,7 +446,7 @@ class SyclRunnerRuntime
   {
     // TODO Waiting on the default queue is not strictly equivalent
     // to the CUDA barrier which synchronizes the entire device.
-    m_default_queue->wait();
+    _defaultQueue().wait();
   }
   eExecutionPolicy executionPolicy() const override
   {
@@ -467,15 +473,19 @@ class SyclRunnerRuntime
   {
   }
 
-  void setCurrentDevice([[maybe_unused]] DeviceId device_id) final
+  void setCurrentDevice(DeviceId device_id) final
   {
-    ARCCORE_SYCL_FUNC_NOT_HANDLED;
+    Int32 id = device_id.asInt32();
+    ARCCORE_FATAL_IF(!device_id.isAccelerator(), "Device {0} is not an accelerator device", id);
+    ARCCORE_FATAL_IF(id >= m_device_info_list.nbDevice(), "Device {0} does not exist", id);
+    global_current_device = id;
   }
   const IDeviceInfoList* deviceInfoList() override { return &m_device_info_list; }
 
   void getPointerAttribute(PointerAttribute& attribute, const void* ptr) override
   {
-    sycl::usm::alloc sycl_mem_type = sycl::get_pointer_type(ptr, *m_default_context);
+    sycl::context context = _defaultQueue().get_context();
+    sycl::usm::alloc sycl_mem_type = sycl::get_pointer_type(ptr, context);
     ePointerMemoryType mem_type = ePointerMemoryType::Unregistered;
     const void* host_ptr = nullptr;
     const void* device_ptr = nullptr;
@@ -494,19 +504,36 @@ class SyclRunnerRuntime
       host_ptr = ptr;
       device_ptr = ptr;
     }
-    // TODO: to be corrected
+    // Index of the device of the allocation
     Int32 device_id = 0;
+    if (sycl_mem_type != sycl::usm::alloc::unknown) {
+      sycl::device device = sycl::get_pointer_device(ptr, context);
+      for (Int32 i = 0, n = m_device_info_list.nbDevice(); i < n; ++i)
+        if (global_default_queues[i].get_device() == device)
+          device_id = i;
+    }
     _fillPointerAttribute(attribute, mem_type, device_id, ptr, device_ptr, host_ptr);
   }
 
-  DeviceMemoryInfo getDeviceMemoryInfo([[maybe_unused]] DeviceId device_id) override
+  DeviceMemoryInfo getDeviceMemoryInfo(DeviceId device_id) override
   {
-    return {};
+    Int32 id = device_id.asInt32();
+    ARCCORE_FATAL_IF(id >= m_device_info_list.nbDevice(), "Device {0} does not exist", id);
+    sycl::device device = global_default_queues[id].get_device();
+    DeviceMemoryInfo dmi;
+    dmi.setTotalMemory(device.get_info<sycl::info::device::global_mem_size>());
+    // The free memory is only given by extensions
+#if defined(ACPP_EXT_DEVICE_FREE_MEMORY)
+    if (device.has(sycl::aspect::AdaptiveCpp_free_memory))
+      dmi.setFreeMemory(device.get_info<sycl::info::device::AdaptiveCpp_free_memory>());
+#elif defined(__INTEL_LLVM_COMPILER)
+    if (device.has(sycl::aspect::ext_intel_free_memory))
+      dmi.setFreeMemory(device.get_info<sycl::ext::intel::info::device::free_memory>());
+#endif
+    return dmi;
   }
 
-  void fillDevicesAndSetDefaultQueue(bool is_verbose);
-  sycl::queue& defaultQueue() const { return *m_default_queue; }
-  sycl::device& defaultDevice() const { return *m_default_device; }
+  void fillDevices(bool is_verbose);
 
   void finalize(ITraceMng* tm) override
   {
@@ -516,18 +543,6 @@ class SyclRunnerRuntime
  private:
 
   Impl::DeviceInfoList m_device_info_list;
-  std::unique_ptr<sycl::device> m_default_device;
-  std::unique_ptr<sycl::context> m_default_context;
-  std::unique_ptr<sycl::queue> m_default_queue;
-
- private:
-
-  void _init(sycl::device& device)
-  {
-    m_default_device = std::make_unique<sycl::device>(device);
-    m_default_queue = std::make_unique<sycl::queue>(device);
-    m_default_context = std::make_unique<sycl::context>(device);
-  }
 };
 
 /*---------------------------------------------------------------------------*/
@@ -537,7 +552,8 @@ SyclRunQueueStream::
 SyclRunQueueStream(SyclRunnerRuntime* runtime, const RunQueueBuildInfo&)
 : m_runtime(runtime)
 {
-  sycl::device& d = runtime->defaultDevice();
+  // The queue is on the current device and uses the common context
+  sycl::queue& q = _defaultQueue();
   // Indicates that the launched commands are implicitly executed one after
   // the other.
   auto queue_property = sycl::property::queue::in_order();
@@ -549,14 +565,14 @@ SyclRunQueueStream(SyclRunnerRuntime* runtime, const RunQueueBuildInfo&)
   sycl::async_handler err_handler;
   err_handler = _getAsyncHandler();
   // SYCL queues have no priority
-  m_sycl_stream = std::make_unique<sycl::queue>(d, err_handler, queue_properties);
+  m_sycl_stream = std::make_unique<sycl::queue>(q.get_context(), q.get_device(), err_handler, queue_properties);
 }
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
 void SyclRunnerRuntime::
-fillDevicesAndSetDefaultQueue(bool is_verbose)
+fillDevices(bool is_verbose)
 {
   if (is_verbose) {
     for (auto platform : sycl::platform::get_platforms()) {
@@ -566,26 +582,41 @@ fillDevicesAndSetDefaultQueue(bool is_verbose)
     }
   }
 
-  sycl::device device{ sycl::gpu_selector_v };
-  if (is_verbose)
-    std::cout << "\nDevice: " << device.get_info<sycl::info::device::name>()
-              << "\nVersion=" << device.get_info<sycl::info::device::version>()
-              << "\nDriverVersion=" << device.get_info<sycl::info::device::driver_version>()
-              << "\nMaxComputeUnits=" << device.get_info<sycl::info::device::max_compute_units>()
-              << "\nMaxWorkGroupSize=" << device.get_info<sycl::info::device::max_work_group_size>()
-              << "\nLocalMemSize=" << device.get_info<sycl::info::device::local_mem_size>()
-              << "\nGlobalMemSize=" << device.get_info<sycl::info::device::global_mem_size>()
-              << "\nMaxMemAllocSize=" << device.get_info<sycl::info::device::max_mem_alloc_size>()
-              << "\n";
-  // For now, we take the first found queue as the default and only
-  // consider one accessible device.
-  _init(device);
+  if (sycl::device::get_devices(sycl::info::device_type::gpu).empty())
+    ARCCORE_FATAL("No GPU device is available for the SYCL runtime");
 
-  DeviceInfo device_info;
-  device_info.setDescription("No description info");
-  device_info.setDeviceId(DeviceId(0));
-  device_info.setName(device.get_info<sycl::info::device::name>());
-  m_device_info_list.addDevice(device_info);
+  // The devices are the GPUs of the platform of the default GPU.
+  // They share one context, as required to use USM memory in their queues.
+  sycl::device default_device{ sycl::gpu_selector_v };
+  std::vector<sycl::device> devices = default_device.get_platform().get_devices(sycl::info::device_type::gpu);
+  sycl::context context(devices);
+
+  Int32 index = 0;
+  for (const sycl::device& device : devices) {
+    std::ostringstream ostr;
+    std::ostream& o = ostr;
+    o << "\nDevice " << index << " name=" << device.get_info<sycl::info::device::name>() << "\n";
+    o << " Version = " << device.get_info<sycl::info::device::version>() << "\n";
+    o << " DriverVersion = " << device.get_info<sycl::info::device::driver_version>() << "\n";
+    o << " MaxComputeUnits = " << device.get_info<sycl::info::device::max_compute_units>() << "\n";
+    o << " MaxWorkGroupSize = " << device.get_info<sycl::info::device::max_work_group_size>() << "\n";
+    o << " LocalMemSize = " << device.get_info<sycl::info::device::local_mem_size>() << "\n";
+    o << " GlobalMemSize = " << device.get_info<sycl::info::device::global_mem_size>() << "\n";
+    o << " MaxMemAllocSize = " << device.get_info<sycl::info::device::max_mem_alloc_size>() << "\n";
+
+    String description(ostr.str());
+    if (is_verbose)
+      std::cout << description;
+
+    global_default_queues.emplace_back(context, device);
+
+    DeviceInfo device_info;
+    device_info.setDescription(description);
+    device_info.setDeviceId(DeviceId(index));
+    device_info.setName(device.get_info<sycl::info::device::name>());
+    m_device_info_list.addDevice(device_info);
+    ++index;
+  }
 }
 
 /*---------------------------------------------------------------------------*/
@@ -637,8 +668,7 @@ copy(ConstMemoryView from, [[maybe_unused]] eMemoryResource from_mem,
     queue->copyMemory(MemoryCopyArgs(to.bytes(), from.bytes()).addAsync(queue->isAsync()));
     return;
   }
-  sycl::queue& q = global_sycl_runtime.defaultQueue();
-  q.memcpy(to.data(), from.data(), from.bytes().size()).wait();
+  _defaultQueue().memcpy(to.data(), from.data(), from.bytes().size()).wait();
 }
 
 } // namespace Arcane::Accelerator::Sycl
@@ -664,8 +694,7 @@ arcaneRegisterAcceleratorRuntimesycl(Arcane::Accelerator::RegisterRuntimeInfo& i
   _setAllocator(&host_pinned_sycl_memory_allocator);
   _setAllocator(&device_sycl_memory_allocator);
   mrm->setCopier(&global_sycl_memory_copier);
-  global_sycl_runtime.fillDevicesAndSetDefaultQueue(init_info.isVerbose());
-  global_default_queue = global_sycl_runtime.defaultQueue();
+  global_sycl_runtime.fillDevices(init_info.isVerbose());
 }
 
 /*---------------------------------------------------------------------------*/
