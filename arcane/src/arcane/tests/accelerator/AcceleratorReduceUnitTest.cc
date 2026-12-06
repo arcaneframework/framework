@@ -217,8 +217,9 @@ _executeTestDataType(Int32 nb_iteration)
 
   _executeTestReduceV2(nb_iteration, t1, sum, min_value, max_value);
 
-  // The following tests with historical reductions are not supported in SYCL
-  if (m_queue.executionPolicy() != eExecutionPolicy::SYCL) {
+  // The historical reductions are not available if compiled with SYCL
+#if !defined(ARCCORE_COMPILING_SYCL)
+  {
     info() << "Check reduction V1 (sync)";
     _executeTestReduceSum(nb_iteration, t1, sum);
     _executeTestReduceMin(nb_iteration, t1, min_value);
@@ -232,6 +233,7 @@ _executeTestDataType(Int32 nb_iteration)
     _executeTestReduceMax(nb_iteration, t1, max_value);
     m_queue.setAsync(false);
   }
+#endif
 
   // Using specific kernels
   _executeTestReduceDirect(nb_iteration, t1, sum, min_value, max_value);
