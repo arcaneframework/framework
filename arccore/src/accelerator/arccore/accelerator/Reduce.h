@@ -609,17 +609,20 @@ class HostDeviceReducer2
 /*---------------------------------------------------------------------------*/
 
 /*!
- * \brief Implementation of the reduction for the SYCL backend.
+ * \brief Version 1 of the reduction for the SYCL backend.
  *
- * \warning Currently there is no implementation. This class only allows
- * compilation.
+ * The version 1 does the reduction in the destructor, which SYCL does not
+ * allow. This class only allows compilation: its creation raises an error.
  */
 template <typename DataType, typename ReduceFunctor>
 class SyclReducer
 {
  public:
 
-  explicit SyclReducer(RunCommand&) {}
+  explicit SyclReducer(RunCommand&)
+  {
+    ARCCORE_FATAL("The version 1 of the reducers is not available with SYCL. Use 'ReducerSum2', 'ReducerMax2' or 'ReducerMin2'");
+  }
 
  public:
 
