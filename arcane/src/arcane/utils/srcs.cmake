@@ -38,7 +38,6 @@ set(ARCANE_SOURCES
   FixedArray.h
   Float16.h
   Float128.h
-  FloatingPointExceptionSentry.cc
   FloatingPointExceptionSentry.h
   FileContent.cc
   FileContent.h
