@@ -187,6 +187,10 @@ cmake -DARCANE_ACCELERATOR_MODE=CUDA \
 It is possible to specify a target architecture (Compute Capability) via the
 `CMAKE_CUDA_ARCHITECTURES` variable, for example
 `-DCMAKE_CUDA_ARCHITECTURES=80`.
+The codes using %Arcane are compiled by default for the architectures
+used to build %Arcane (variable `ARCCORE_DEFAULT_CUDA_ARCHITECTURES` of
+`ArccoreConfig.cmake`), unless they define `CMAKE_CUDA_ARCHITECTURES`
+or the environment variable `CUDAARCHS`.
 
 #### AMD ROCM/HIP compilation
 
