@@ -31,6 +31,8 @@
 #include "arcane/core/ISubDomain.h"
 #include "arcane/core/IApplication.h"
 
+#include "arcane/core/internal/FaceBuildInfo.h"
+
 // AMR
 #include "arcane/ItemRefinementPattern.h"
 #include "internal/ItemTypeMngInternal.h"
@@ -1163,6 +1165,8 @@ buildPolygonTypes()
     String name = String::format("Polygon{0}", i);
     _addPolygonType(IT_GenericPolygon + i - begin_nb_node, i, name);
   }
+
+  // Build the type for generic polyhedra.
   {
     ItemTypeInfo* null_type = m_types[IT_NullType];
     if (m_types.size()<=IT_GenericPolyhedron)

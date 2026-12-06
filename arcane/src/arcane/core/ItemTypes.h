@@ -93,6 +93,7 @@ class ItemInternalConnectivityList;
 class ItemInternalVectorView;
 class ItemIndexArrayView;
 class ItemLocalIdListView;
+class FaceBuildInfo;
 
 template <typename T> class ItemLocalIdListViewT;
 template <typename ItemType> using ItemLocalIdViewT ARCANE_DEPRECATED_REASON("Use 'ItemLocalIdListView' type instead") = ItemLocalIdListViewT<ItemType>;
