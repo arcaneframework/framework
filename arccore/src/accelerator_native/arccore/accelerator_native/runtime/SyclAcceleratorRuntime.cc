@@ -23,7 +23,6 @@
 #include "arccore/common/accelerator/RunQueueBuildInfo.h"
 #include "arccore/common/accelerator/Memory.h"
 #include "arccore/common/accelerator/DeviceInfoList.h"
-#include "arccore/common/accelerator/KernelLaunchArgs.h"
 #include "arccore/common/accelerator/RunQueue.h"
 #include "arccore/common/accelerator/DeviceMemoryInfo.h"
 #include "arccore/common/accelerator/NativeStream.h"
@@ -36,8 +35,6 @@
 
 namespace Arcane::Accelerator::Sycl
 {
-using Arcane::Accelerator::Impl::KernelLaunchArgs;
-
 #define ARCCORE_SYCL_FUNC_NOT_HANDLED \
   std::cout << "WARNING: SYCL: function not handled " << A_FUNCINFO << "\n"
 
@@ -522,30 +519,6 @@ class SyclRunnerRuntime
     return {};
   }
 
-  KernelLaunchArgs computeKernalLaunchArgs(const KernelLaunchArgs& orig_args,
-                                           const void* kernel_ptr,
-                                           Int64 total_loop_size) override
-  {
-    Int32 shared_memory = orig_args.sharedMemorySize();
-    if (orig_args.isCooperative()) {
-      // In cooperative mode, ensures that we do not launch more blocks
-      // than the maximum that can reside on the GPU.
-      // Int32 nb_thread = orig_args.nbThreadPerBlock();
-      Int32 nb_block = orig_args.nbBlockPerGrid();
-      // With Sycl, there is no way to retrieve the maximum number
-      // of active blocks for a given function and number of threads.
-      // We assume we can take a maximum of 4 blocks per SM.
-      int nb_block_per_sm = 4;
-      int max_block = nb_block_per_sm * m_multi_processor_count;
-      if (nb_block > max_block) {
-        KernelLaunchArgs modified_args(orig_args);
-        modified_args.setNbBlockPerGrid(max_block);
-        return modified_args;
-      }
-    }
-    return orig_args;
-  }
-
   void fillDevicesAndSetDefaultQueue(bool is_verbose);
   sycl::queue& defaultQueue() const { return *m_default_queue; }
   sycl::device& defaultDevice() const { return *m_default_device; }
@@ -561,7 +534,6 @@ class SyclRunnerRuntime
   std::unique_ptr<sycl::device> m_default_device;
   std::unique_ptr<sycl::context> m_default_context;
   std::unique_ptr<sycl::queue> m_default_queue;
-  int m_multi_processor_count = 0;
 
  private:
 
@@ -624,7 +596,6 @@ fillDevicesAndSetDefaultQueue(bool is_verbose)
               << "\nGlobalMemSize=" << device.get_info<sycl::info::device::global_mem_size>()
               << "\nMaxMemAllocSize=" << device.get_info<sycl::info::device::max_mem_alloc_size>()
               << "\n";
-  m_multi_processor_count = device.get_info<sycl::info::device::max_compute_units>();
   // For now, we take the first found queue as the default and only
   // consider one accessible device.
   _init(device);
