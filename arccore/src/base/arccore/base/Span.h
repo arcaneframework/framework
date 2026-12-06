@@ -114,7 +114,7 @@ class ExtentStorage
   {
 #if defined(ARCCORE_CHECK) && !defined(ARCCORE_DEVICE_CODE)
     if (s != FixedExtent)
-      ExtentStorageBase::_throwBadSize(s, FixedExtent);
+      ARCCORE_IF_HOST_CODE(ExtentStorageBase::_throwBadSize(s, FixedExtent));
 #endif
   }
   ExtentStorage() = default;
