@@ -78,6 +78,7 @@ class SyclScanner
   {
     DataType identity = Operator::defaultValue();
     sycl::queue q = Impl::SyclUtils::toNativeStream(&rq);
+    Impl::SyclSubmitSentry submit_sentry;
     // Contains the partial application of Operator for each thread block
     NumArray<DataType, MDDim1> tmp;
     // Contains the partial application of Operator accumulated with previous blocks

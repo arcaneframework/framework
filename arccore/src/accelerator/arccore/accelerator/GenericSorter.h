@@ -134,6 +134,7 @@ class GenericSorterMergeSort
           *(output_iter + i) = *(input_iter + i);
         };
       }
+      SyclSubmitSentry submit_sentry;
 #if defined(ARCCORE_HAS_ONEDPL)
       sycl::queue true_queue = AcceleratorUtils::toSyclNativeStream(queue);
       auto policy = oneapi::dpl::execution::make_device_policy(true_queue);

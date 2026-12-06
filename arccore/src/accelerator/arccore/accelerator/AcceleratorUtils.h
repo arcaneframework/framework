@@ -23,6 +23,7 @@
 #include "arccore/accelerator_native/CudaAccelerator.h"
 #endif
 #if defined(ARCCORE_COMPILING_SYCL)
+#include "arccore/base/FloatingPointExceptionSentry.h"
 #include "arccore/accelerator_native/SyclAccelerator.h"
 #endif
 
@@ -71,6 +72,22 @@ class ARCCORE_ACCELERATOR_EXPORT SyclUtils
   static sycl::queue toNativeStream(const RunQueue* queue);
   static sycl::queue toNativeStream(const RunQueue& queue);
   static sycl::queue toNativeStream(const NativeStream& v);
+};
+
+/*!
+ * \brief Disables the floating point exceptions while kernels are submitted.
+ *
+ * A kernel may be compiled at its first submission, in the calling thread.
+ * The compiler of NVIDIA then does floating point divisions by zero.
+ */
+class SyclSubmitSentry
+: private FloatingPointExceptionSentry
+{
+ public:
+
+  SyclSubmitSentry()
+  : FloatingPointExceptionSentry(false)
+  {}
 };
 #endif
 
