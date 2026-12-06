@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* FaceFamily.cc                                               (C) 2000-2025 */
+/* FaceFamily.cc                                               (C) 2000-2026 */
 /*                                                                           */
 /* Face family.                                                              */
 /*---------------------------------------------------------------------------*/
@@ -34,6 +34,7 @@
 #include "arcane/core/ItemEnumerator.h"
 #include "arcane/core/ItemPrinter.h"
 #include "arcane/core/Connectivity.h"
+#include "arcane/core/internal/FaceBuildInfo.h"
 
 //! AMR
 #include "arcane/core/GeometricUtilities.h"
@@ -250,6 +251,19 @@ findOrAllocOne(Int64 uid, ItemTypeId type_id, bool& is_alloc)
   ItemInternal* item = _findOrAllocOne(uid, is_alloc);
   if (is_alloc) {
     _createOne(item, uid, type_id);
+  }
+  return item;
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+Face FaceFamily::
+findOrAllocOne(const FaceBuildInfo& fbi, bool& is_alloc)
+{
+  ItemInternal* item = _findOrAllocOne(fbi.uniqueId(), is_alloc);
+  if (is_alloc) {
+    _createOne(item, fbi.uniqueId(), fbi.typeId());
   }
   return item;
 }

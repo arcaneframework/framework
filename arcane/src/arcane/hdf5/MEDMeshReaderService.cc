@@ -879,7 +879,7 @@ _readItems(IPrimaryMesh* mesh, med_idt fid, const char* meshname,
     for (Int32 i = 0; i < nb_med_item; ++i) {
       Int16 nb_node_for_cell = CheckedConvert::toInt16(indexes[i + 1] - indexes[i]);
       poly_nb_nodes[i] = nb_node_for_cell;
-      poly_types_id[i] = itm->getPolygonType(static_cast<Int16>(nb_node_for_cell));
+      poly_types_id[i] = itm->getPolygonTypeInfo(static_cast<Int16>(nb_node_for_cell))->typeId();
     }
   }
   else {

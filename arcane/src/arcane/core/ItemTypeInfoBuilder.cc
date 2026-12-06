@@ -480,7 +480,7 @@ computeFaceEdgeInfos()
     Array<Integer>& buf = *m_ids_buffer;
     Integer fi = buf[m_first_item_index + m_nb_edge + i_face];
     Integer* index = &buf[fi];
-    LocalFace local_face(index);
+    LocalFace local_face = localFace(i_face);
     Integer face_nb_node = local_face.nbNode();
     Integer face_nb_edge = local_face.nbEdge();
     for (Integer i_edge = 0; i_edge < face_nb_edge; ++i_edge) {

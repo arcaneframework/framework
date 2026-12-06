@@ -24,6 +24,7 @@
 #include "arcane/core/ItemPrinter.h"
 #include "arcane/core/ItemTypeInfoBuilder.h"
 #include "arcane/core/internal/ItemTypeMngInternal.h"
+#include "arcane/core/internal/FaceBuildInfo.h"
 
 #include "arcane/mesh/DynamicMesh.h"
 #include "arcane/mesh/DynamicMeshIncrementalBuilder.h"
@@ -199,7 +200,8 @@ addOneFace(ItemTypeId type_id, Int64 face_uid, Int32 owner_rank, Int64ConstArray
   //MeshUtils::reorderNodesOfFace(m_work_face_orig_nodes_uid,m_work_face_sorted_nodes);
   face_uid = _checkGenerateFaceUniqueId(face_uid, face_sorted_nodes);
   bool is_add_face = false;
-  Face face = m_face_family.findOrAllocOne(face_uid, type_id, is_add_face);
+  FaceBuildInfo face_build_info(face_uid,type_id,face_nb_node);
+  Face face = m_face_family.findOrAllocOne(face_build_info, is_add_face);
   // The face does not exist
   if (is_add_face) {
     ++m_mesh_info.nbFace();

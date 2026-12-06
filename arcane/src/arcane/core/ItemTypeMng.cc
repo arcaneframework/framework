@@ -31,6 +31,8 @@
 #include "arcane/core/ISubDomain.h"
 #include "arcane/core/IApplication.h"
 
+#include "arcane/core/internal/FaceBuildInfo.h"
+
 // AMR
 #include "arcane/ItemRefinementPattern.h"
 #include "internal/ItemTypeMngInternal.h"
@@ -1163,6 +1165,8 @@ buildPolygonTypes()
     String name = String::format("Polygon{0}", i);
     _addPolygonType(IT_GenericPolygon + i - begin_nb_node, i, name);
   }
+
+  // Build the type for generic polyhedra.
   {
     ItemTypeInfo* null_type = m_types[IT_NullType];
     if (m_types.size()<=IT_GenericPolyhedron)
@@ -1537,8 +1541,8 @@ setMeshWithGeneralCells(IMesh* mesh) noexcept
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-ItemTypeId ItemTypeMng::
-getPolygonType(Int16 nb_node) const
+ItemTypeInfo* ItemTypeMng::
+getPolygonTypeInfo(Int16 nb_node) const
 {
   ItemTypeId polygon_type;
   if (nb_node == 3)
@@ -1560,7 +1564,7 @@ getPolygonType(Int16 nb_node) const
   }
   else
     ARCANE_THROW(NotSupportedException, "polygon with nb_node={0} (3<=nb_node<=20)", nb_node);
-  return polygon_type;
+  return m_types[polygon_type];
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1592,8 +1596,8 @@ _fillTemporaryTypeForPolyhedron(ItemTypeInfoBuilder* type, Array<Int32>* ids_buf
   for (Int32 i = 0; i < nb_face; ++i) {
     Int16 nb_node_in_face = faces_nb_nodes[i];
     ConstArrayView<Int16> nodes = faces_nodes.subConstView(index_in_face_node, nb_node_in_face);
-    ItemTypeId poly_face_type = getPolygonType(nb_node_in_face);
-    type->addFaceGeneric(i, poly_face_type, nodes);
+    ItemTypeInfo* poly_face_type = getPolygonTypeInfo(nb_node_in_face);
+    type->addFaceGeneric(i, poly_face_type->itemTypeId(), nodes);
     index_in_face_node += nb_node_in_face;
   }
   //type->computeFaceEdgeInfos();

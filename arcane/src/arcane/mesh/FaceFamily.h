@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* FaceFamily.h                                                (C) 2000-2024 */
+/* FaceFamily.h                                                (C) 2000-2026 */
 /*                                                                           */
 /* Face family.                                                              */
 /*---------------------------------------------------------------------------*/
@@ -100,6 +100,8 @@ class ARCANE_MESH_EXPORT FaceFamily
 
   Face allocOne(Int64 uid, ItemTypeId type);
   Face findOrAllocOne(Int64 uid, ItemTypeId type, bool& is_alloc);
+
+  Face findOrAllocOne(const FaceBuildInfo& fbi, bool& is_alloc);
 
  public:
 
