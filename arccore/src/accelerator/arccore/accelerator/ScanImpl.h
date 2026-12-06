@@ -76,6 +76,9 @@ class SyclScanner
 
   void doScan(RunQueue& rq, SmallSpan<const DataType> input, SmallSpan<DataType> output, DataType init_value)
   {
+    Int32 nb_item = input.size();
+    if (nb_item == 0)
+      return;
     DataType identity = Operator::defaultValue();
     sycl::queue q = Impl::SyclUtils::toNativeStream(&rq);
     Impl::SyclSubmitSentry submit_sentry;
@@ -83,7 +86,6 @@ class SyclScanner
     NumArray<DataType, MDDim1> tmp;
     // Contains the partial application of Operator accumulated with previous blocks
     NumArray<DataType, MDDim1> tmp2;
-    Int32 nb_item = input.size();
     Int32 block_size = 256;
     Int32 nb_block = (nb_item / block_size);
     if ((nb_item % block_size) != 0)
