@@ -14,7 +14,6 @@
 #include "arccore/accelerator_native/SyclAccelerator.h"
 
 #include "arccore/base/FatalErrorException.h"
-#include "arccore/base/NotImplementedException.h"
 #include "arccore/base/NotSupportedException.h"
 
 #include "arccore/common/internal/MemoryUtilsInternal.h"
@@ -365,25 +364,15 @@ class SyclRunQueueEvent
  public:
 
   // Record the event within a RunQueue
-  void recordQueue([[maybe_unused]] Impl::IRunQueueStream* stream) final
+  void recordQueue(Impl::IRunQueueStream* stream) final
   {
     ARCCORE_CHECK_POINTER(stream);
     auto* rq = static_cast<SyclRunQueueStream*>(stream);
     m_sycl_event = rq->lastCommandEvent();
-#if defined(__ADAPTIVECPP__)
-    m_recorded_stream = stream;
-    // TODO: Check if anything needs to be done
-#elif defined(__INTEL_LLVM_COMPILER)
-    //m_sycl_event = rq->trueStream().ext_oneapi_submit_barrier();
-#else
-    ARCCORE_THROW(NotSupportedException, "Only supported for AdaptiveCpp and Intel DPC++ implementation");
-#endif
   }
 
   void wait() final
   {
-    //ARCCORE_SYCL_FUNC_NOT_HANDLED;
-    // TODO: Check exactly what this means
     m_sycl_event.wait();
   }
 
@@ -422,13 +411,13 @@ class SyclRunQueueEvent
 
   bool hasPendingWork() final
   {
-    ARCCORE_THROW(NotImplementedException, "hasPendingWork()");
+    auto status = m_sycl_event.get_info<sycl::info::event::command_execution_status>();
+    return status != sycl::info::event_command_status::complete;
   }
 
  private:
 
   sycl::event m_sycl_event;
-  Impl::IRunQueueStream* m_recorded_stream = nullptr;
 };
 
 /*---------------------------------------------------------------------------*/
@@ -490,12 +479,10 @@ class SyclRunnerRuntime
     ePointerMemoryType mem_type = ePointerMemoryType::Unregistered;
     const void* host_ptr = nullptr;
     const void* device_ptr = nullptr;
+    // With USM, a pointer has the same value on the host and on the device
     if (sycl_mem_type == sycl::usm::alloc::host) {
-      // HostPinned. Must be accessible from the device but
-      //
       mem_type = ePointerMemoryType::Host;
       host_ptr = ptr;
-      // TODO: Look into how to retrieve the value
       device_ptr = ptr;
     }
     else if (sycl_mem_type == sycl::usm::alloc::device) {
@@ -504,8 +491,6 @@ class SyclRunnerRuntime
     }
     else if (sycl_mem_type == sycl::usm::alloc::shared) {
       mem_type = ePointerMemoryType::Managed;
-      // TODO: for now we fill it with the pointer because we don't
-      // know how to retrieve the info.
       host_ptr = ptr;
       device_ptr = ptr;
     }
@@ -549,7 +534,7 @@ class SyclRunnerRuntime
 /*---------------------------------------------------------------------------*/
 
 SyclRunQueueStream::
-SyclRunQueueStream(SyclRunnerRuntime* runtime, const RunQueueBuildInfo& bi)
+SyclRunQueueStream(SyclRunnerRuntime* runtime, const RunQueueBuildInfo&)
 : m_runtime(runtime)
 {
   sycl::device& d = runtime->defaultDevice();
@@ -563,12 +548,8 @@ SyclRunQueueStream(SyclRunnerRuntime* runtime, const RunQueueBuildInfo& bi)
   // Error handler.
   sycl::async_handler err_handler;
   err_handler = _getAsyncHandler();
-  if (bi.isDefault())
-    m_sycl_stream = std::make_unique<sycl::queue>(d, err_handler, queue_properties);
-  else {
-    ARCCORE_SYCL_FUNC_NOT_HANDLED;
-    m_sycl_stream = std::make_unique<sycl::queue>(d, err_handler, queue_properties);
-  }
+  // SYCL queues have no priority
+  m_sycl_stream = std::make_unique<sycl::queue>(d, err_handler, queue_properties);
 }
 
 /*---------------------------------------------------------------------------*/
