@@ -31,6 +31,8 @@
 
 #include "arcane/std/internal/backwardcpp/backward.hpp"
 
+#include <cfenv>
+
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
@@ -74,9 +76,14 @@ class BackwardCppStackTraceService
     // The first unwinding is done here, before Arcane creates its threads.
     // From version 1.8.0 to 1.8.3, 'libunwind' creates a pipe at its first use
     // and two threads doing it at the same time may raise SIGPIPE.
+    // The floating point environment is restored afterwards because
+    // 'unw_getcontext()' masks the floating point exceptions of the x87 unit.
     {
+      std::fenv_t fp_env;
+      std::fegetenv(&fp_env);
       backward::StackTrace st;
       st.load_here(1);
+      std::fesetenv(&fp_env);
     }
 
     // 0 : Classic CallStack (function name only)
