@@ -62,6 +62,7 @@ set(ARCCORE_HAS_CUDA "@ARCCORE_HAS_CUDA@" CACHE BOOL "Is Arccore compiled with C
 set(ARCCORE_HAS_HIP "@ARCCORE_HAS_HIP@" CACHE BOOL "Is Arccore compiled with ROCM/HIP support?" FORCE)
 set(ARCCORE_HAS_SYCL "@ARCCORE_HAS_SYCL@" CACHE BOOL "Is Arccore compiled with SYCK support?" FORCE)
 set(ARCCORE_CUDA_COMPILER_HINT "@CMAKE_CUDA_COMPILER@")
+set(ARCCORE_CUDA_TOOLKIT_ROOT_HINT "@ARCCORE_CUDA_TOOLKIT_ROOT@")
 set(ARCCORE_HIP_COMPILER_HINT "@CMAKE_HIP_COMPILER@")
 set(ARCCORE_HIP_DIR_HINT "@Hip_DIR@")
 set(ARCCORE_HIP_PLATFORM_HINT "@CMAKE_HIP_PLATFORM@")
@@ -85,6 +86,13 @@ macro(arccore_internal_enable_cuda)
     endif()
     message(STATUS "ArccoreCUDA: CMAKE_CUDA_COMPILER = ${CMAKE_CUDA_COMPILER}")
 
+    # With 'clang', the command 'enable_language(CUDA)' also needs the CUDA
+    # toolkit ('nvcc' uses its own). If the CMake or environment variable
+    # 'CUDAToolkit_ROOT' is not defined, use the one used to build Arccore.
+    if(ARCCORE_CUDA_TOOLKIT_ROOT_HINT AND NOT CUDAToolkit_ROOT
+        AND NOT DEFINED ENV{CUDAToolkit_ROOT})
+      set(CUDAToolkit_ROOT "${ARCCORE_CUDA_TOOLKIT_ROOT_HINT}")
+    endif()
     enable_language(CUDA)
     # A partir de CMake 3.18, il faut spécifier une architecture GPU pour CUDA
     if (NOT CMAKE_CUDA_ARCHITECTURES)

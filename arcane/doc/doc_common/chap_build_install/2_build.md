@@ -167,6 +167,13 @@ cmake -DARCANE_ACCELERATOR_MODE=CUDA
 ...
 ~~~
 
+The CUDA compiler and its CUDA toolkit are given to the codes using %Arcane
+by the variables `ARCCORE_CUDA_COMPILER_HINT` and
+`ARCCORE_CUDA_TOOLKIT_ROOT_HINT` of the CMake configuration file of Arccore
+(`ArccoreConfig.cmake`). With `clang`, which is not part of a CUDA toolkit,
+these codes use this toolkit unless another one is given by
+`CUDAToolkit_ROOT`.
+
 It is also possible to use the
 NVIDIA [HPC SDK](https://developer.nvidia.com/hpc-sdk) compiler directly:
 
