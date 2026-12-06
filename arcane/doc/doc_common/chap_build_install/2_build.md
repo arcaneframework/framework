@@ -77,6 +77,7 @@ General options:
   <td>
     - `CUDANVCC` for NVIDIA GPUs
     - `ROCMHIP` for AMD GPUs
+    - `SYCL` for the SYCL API (experimental)
   </td>
   <td>
     Allows specifying the type of accelerator you wish to use.
@@ -116,6 +117,12 @@ possible (for example `gfx90a;gfx1031`)
 </td>
 </tr>
 
+<tr>
+<td>`ARCCORE_CXX_SYCL_FLAGS` <td>SYCL flags (example:
+`--acpp-targets=generic`)</td>
+<td>Allows specifying the flags used to compile the SYCL sources</td>
+</tr>
+
 </table>
 </details>
 
@@ -123,10 +130,11 @@ possible (for example `gfx90a;gfx1031`)
 specify the CMake option `-DARCCORE_CXX_STANDARD=20`.
 
 The CMake variable `ARCANE_ACCELERATOR_MODE` allows specifying the type of
-accelerator you wish to use. There are currently two supported values:
+accelerator you wish to use. There are currently three supported values:
 
 - `CUDANVCC` or `CUDA` for NVIDIA GPUs
 - `ROCMHIP` or `ROCM` for AMD GPUs
+- `SYCL` for the SYCL API (experimental)
 
 #### CUDA compilation
 
@@ -210,6 +218,23 @@ cmake -DARCANE_ACCELERATOR_MODE=ROCMHIP \
 -DCMAKE_HIP_ARCHITECTURES=80 \
 ...
 ~~~
+
+#### SYCL compilation
+
+The SYCL support is experimental. The C++ compiler must be a SYCL compiler,
+such as [AdaptiveCpp](https://github.com/AdaptiveCpp/AdaptiveCpp), and you
+must specify `-DARCANE_ACCELERATOR_MODE=SYCL`. The flags of the SYCL sources
+are given by the CMake variable `ARCCORE_CXX_SYCL_FLAGS`:
+
+~~~{.sh}
+cmake -DARCANE_ACCELERATOR_MODE=SYCL \
+-DCMAKE_CXX_COMPILER=/usr/local/bin/acpp \
+-DARCCORE_CXX_SYCL_FLAGS="--acpp-targets=generic" \
+...
+~~~
+
+The cooperative launch of the kernels and the version 1 of the reducers are
+not available with SYCL.
 
 ### Documentation generation
 
