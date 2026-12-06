@@ -25,6 +25,7 @@
 #include "arccore/accelerator/CommonUtils.h"
 #if defined(ARCCORE_COMPILING_SYCL)
 #include "arccore/accelerator/RunCommandLoop.h"
+#include "arccore/accelerator/ScanImpl.h"
 #endif
 
 /*---------------------------------------------------------------------------*/
@@ -45,6 +46,7 @@ namespace Arcane::Accelerator::Impl
 class ARCCORE_ACCELERATOR_EXPORT GenericPartitionerBase
 {
   friend class GenericPartitionerIf;
+  friend class SyclGenericPartitionerImpl;
 
  public:
 
@@ -64,6 +66,116 @@ class ARCCORE_ACCELERATOR_EXPORT GenericPartitionerBase
   DeviceStorage<int, 2> m_device_nb_list1_storage;
   NumArray<Int32, MDDim1> m_host_nb_list1_storage;
 };
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+#if defined(ARCCORE_COMPILING_SYCL)
+//! Implementation for SYCL, with the scan of Arcane
+class SyclGenericPartitionerImpl
+{
+ public:
+
+  //! Two-way partition. The second part is in reverse order, as with 'cub'.
+  template <typename SelectLambda, typename InputIterator, typename OutputIterator>
+  static void apply(GenericPartitionerBase& s, Int32 nb_item, InputIterator input_iter,
+                    OutputIterator output_iter, SelectLambda select_lambda)
+  {
+    RunQueue queue = s.m_queue;
+    NumArray<Int32, MDDim1> scan_input_data(nb_item);
+    NumArray<Int32, MDDim1> scan_output_data(nb_item);
+    SmallSpan<Int32> in_scan_data = scan_input_data.to1DSmallSpan();
+    SmallSpan<Int32> out_scan_data = scan_output_data.to1DSmallSpan();
+    {
+      auto command = makeCommand(queue);
+      command << RUNCOMMAND_LOOP1(iter, nb_item)
+      {
+        auto [i] = iter();
+        in_scan_data[i] = select_lambda(input_iter[i]) ? 1 : 0;
+      };
+    }
+    queue.barrier();
+    SyclScanner<false /*is_exclusive*/, Int32, ScannerSumOperator<Int32>> scanner;
+    scanner.doScan(queue, in_scan_data, out_scan_data, 0);
+    // The last scanned value is the size of the first part
+    s.m_host_nb_list1_storage[0] = out_scan_data[nb_item - 1];
+    {
+      auto command = makeCommand(queue);
+      command << RUNCOMMAND_LOOP1(iter, nb_item)
+      {
+        auto [i] = iter();
+        // Number of selected values up to this one
+        Int32 nb_selected = out_scan_data[i];
+        if (in_scan_data[i] == 1)
+          output_iter[nb_selected - 1] = input_iter[i];
+        else
+          output_iter[nb_item - 1 - (i - nb_selected)] = input_iter[i];
+      };
+    }
+    // Necessary because of the temporary arrays
+    queue.barrier();
+  }
+
+  //! Three-way partition
+  template <typename Select1Lambda, typename Select2Lambda,
+            typename InputIterator, typename FirstOutputIterator,
+            typename SecondOutputIterator, typename UnselectedIterator>
+  static void apply3(GenericPartitionerBase& s, Int32 nb_item, InputIterator input_iter,
+                     FirstOutputIterator first_output_iter,
+                     SecondOutputIterator second_output_iter,
+                     UnselectedIterator unselected_iter,
+                     Select1Lambda select1_lambda, Select2Lambda select2_lambda)
+  {
+    RunQueue queue = s.m_queue;
+    // One scan for each of the two first parts
+    NumArray<Int32, MDDim1> scan1_input_data(nb_item);
+    NumArray<Int32, MDDim1> scan1_output_data(nb_item);
+    NumArray<Int32, MDDim1> scan2_input_data(nb_item);
+    NumArray<Int32, MDDim1> scan2_output_data(nb_item);
+    SmallSpan<Int32> in_scan1_data = scan1_input_data.to1DSmallSpan();
+    SmallSpan<Int32> out_scan1_data = scan1_output_data.to1DSmallSpan();
+    SmallSpan<Int32> in_scan2_data = scan2_input_data.to1DSmallSpan();
+    SmallSpan<Int32> out_scan2_data = scan2_output_data.to1DSmallSpan();
+    {
+      auto command = makeCommand(queue);
+      command << RUNCOMMAND_LOOP1(iter, nb_item)
+      {
+        auto [i] = iter();
+        auto v = input_iter[i];
+        bool is_1 = select1_lambda(v);
+        bool is_2 = select2_lambda(v);
+        in_scan1_data[i] = is_1 ? 1 : 0;
+        in_scan2_data[i] = (!is_1 && is_2) ? 1 : 0;
+      };
+    }
+    queue.barrier();
+    SyclScanner<false /*is_exclusive*/, Int32, ScannerSumOperator<Int32>> scanner;
+    scanner.doScan(queue, in_scan1_data, out_scan1_data, 0);
+    scanner.doScan(queue, in_scan2_data, out_scan2_data, 0);
+    // The last scanned values are the sizes of the two first parts
+    s.m_host_nb_list1_storage[0] = out_scan1_data[nb_item - 1];
+    s.m_host_nb_list1_storage[1] = out_scan2_data[nb_item - 1];
+    {
+      auto command = makeCommand(queue);
+      command << RUNCOMMAND_LOOP1(iter, nb_item)
+      {
+        auto [i] = iter();
+        // Number of values of the two first parts up to this one
+        Int32 nb_first = out_scan1_data[i];
+        Int32 nb_second = out_scan2_data[i];
+        if (in_scan1_data[i] == 1)
+          first_output_iter[nb_first - 1] = input_iter[i];
+        else if (in_scan2_data[i] == 1)
+          second_output_iter[nb_second - 1] = input_iter[i];
+        else
+          unselected_iter[i - nb_first - nb_second] = input_iter[i];
+      };
+    }
+    // Necessary because of the temporary arrays
+    queue.barrier();
+  }
+};
+#endif
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -191,7 +303,7 @@ class GenericPartitionerIf
       }
       queue.barrier();
 #else // ARCCORE_HAS_ONEDPL
-      ARCCORE_THROW(NotImplementedException, "Partition is only implemented for SYCL back-end using oneDPL");
+      SyclGenericPartitionerImpl::apply(s, nb_item, input_iter, output_iter, select_lambda);
 #endif // ARCCORE_HAS_ONEDPL
     } break;
 #endif // ARCCORE_COMPILING_SYCL
@@ -287,7 +399,8 @@ class GenericPartitionerIf
 #endif
 #if defined(ARCCORE_COMPILING_SYCL)
     case eExecutionPolicy::SYCL: {
-      ARCCORE_THROW(NotImplementedException, "3-way partition is not implemented for SYCL back-end");
+      SyclGenericPartitionerImpl::apply3(s, nb_item, input_iter, first_output_iter, second_output_iter,
+                                         unselected_iter, select1_lambda, select2_lambda);
     } break;
 #endif
     case eExecutionPolicy::Thread:
