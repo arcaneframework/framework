@@ -33,7 +33,6 @@
 #include <libunwind.h>
 #include <cxxabi.h>
 
-#include <cfenv>
 #include <map>
 #include <mutex>
 
@@ -266,20 +265,6 @@ class LibUnwindStackTraceService
       m_want_gdb_info = true;
     if (!platform::getEnvironmentVariable("ARCANE_USE_BACKTRACE").null())
       m_use_backtrace = true;
-
-    // The first unwinding is done here, before Arcane creates its threads.
-    // From version 1.8.0 to 1.8.3, 'libunwind' creates a pipe at its first use
-    // and two threads doing it at the same time may raise SIGPIPE.
-    // The floating point environment is restored afterwards because
-    // 'unw_getcontext()' masks the floating point exceptions of the x87 unit.
-    std::fenv_t fp_env;
-    std::fegetenv(&fp_env);
-    unw_context_t uc;
-    unw_cursor_t cursor;
-    unw_getcontext(&uc);
-    unw_init_local(&cursor, &uc);
-    unw_step(&cursor);
-    std::fesetenv(&fp_env);
   }
 
  public:
