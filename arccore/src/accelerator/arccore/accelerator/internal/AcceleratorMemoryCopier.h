@@ -223,6 +223,7 @@ class AcceleratorSpecificMemoryCopy
       // Since the number of elements in the second dimension depends on the first,
       // we use a kernel per dimension.
       RunQueue q(*queue);
+      const bool is_async = q.isAsync();
       RunQueue::ScopedAsync sc(&q);
       const Int32 nb_dim1 = multi_views.size();
       for (Int32 zz = 0; zz < nb_dim1; ++zz) {
@@ -235,6 +236,8 @@ class AcceleratorSpecificMemoryCopy
           orig_view[i] = local_source[i % extent.v];
         };
       }
+      if (!is_async)
+        q.barrier();
     }
     else {
       auto command = makeCommand(queue);

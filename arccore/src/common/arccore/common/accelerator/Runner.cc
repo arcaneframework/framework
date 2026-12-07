@@ -509,6 +509,7 @@ stopAllProfiling()
 {
   _stopProfiling(eExecutionPolicy::CUDA);
   _stopProfiling(eExecutionPolicy::HIP);
+  _stopProfiling(eExecutionPolicy::SYCL);
   _stopProfiling(eExecutionPolicy::Sequential);
   _stopProfiling(eExecutionPolicy::Thread);
 }
@@ -521,6 +522,7 @@ finalize(ITraceMng* tm)
 {
   _finalize(eExecutionPolicy::CUDA, tm);
   _finalize(eExecutionPolicy::HIP, tm);
+  _finalize(eExecutionPolicy::SYCL, tm);
   _finalize(eExecutionPolicy::Sequential, tm);
   _finalize(eExecutionPolicy::Thread, tm);
 }

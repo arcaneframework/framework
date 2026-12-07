@@ -146,7 +146,7 @@ arccoreCheckIsPositive(Int64 size)
 #ifdef ARCCORE_DEVICE_CODE
     assert("'size' is negative");
 #else
-    Arcane::Impl::arccoreThrowNegativeSize(size);
+    ARCCORE_IF_HOST_CODE(Arcane::Impl::arccoreThrowNegativeSize(size));
 #endif
   }
 }
@@ -159,7 +159,7 @@ arccoreCheckIsValidInteger(Int64 size)
 #ifdef ARCCORE_DEVICE_CODE
     assert("'size' is bigger than ARCCORE_INTEGER_MAX");
 #else
-    Arcane::Impl::arccoreThrowTooBigInteger(size);
+    ARCCORE_IF_HOST_CODE(Arcane::Impl::arccoreThrowTooBigInteger(size));
 #endif
   }
 }
@@ -172,7 +172,7 @@ arccoreCheckIsValidInt64(size_t size)
 #ifdef ARCCORE_DEVICE_CODE
     assert("'size' is bigger than ARCCORE_INT64_MAX");
 #else
-    Arcane::Impl::arccoreThrowTooBigInt64(size);
+    ARCCORE_IF_HOST_CODE(Arcane::Impl::arccoreThrowTooBigInt64(size));
 #endif
   }
 }

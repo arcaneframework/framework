@@ -354,6 +354,7 @@ class SyclKernelLauncher
         const LoopBoundType& bounds, const RemainingArgs&... remaining_args)
   {
     sycl::queue s = SyclUtils::toNativeStream(launch_info._internalNativeStream());
+    SyclSubmitSentry submit_sentry;
     sycl::event event;
     bool is_need_barrier = SyclKernelRemainingArgsHelper::isNeedBarrier(remaining_args...);
     launch_info._setIsNeedBarrier(is_need_barrier);

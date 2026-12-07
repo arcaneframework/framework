@@ -70,9 +70,7 @@ class ARCANE_CORE_EXPORT ConstituentItem
 
   ARCCORE_HOST_DEVICE ConstituentItem()
   {
-#ifndef ARCCORE_DEVICE_CODE
-    m_shared_info = ComponentItemSharedInfo::_nullInstance();
-#endif
+    ARCCORE_IF_HOST_CODE(m_shared_info = ComponentItemSharedInfo::_nullInstance());
   }
 
  public:
@@ -141,13 +139,13 @@ class ARCANE_CORE_EXPORT ConstituentItem
   static ARCCORE_HOST_DEVICE void _checkLevel([[maybe_unused]] matimpl::ConstituentItemBase item_base,
                                               [[maybe_unused]] Int32 expected_level)
   {
-#if !defined(ARCCORE_DEVICE_CODE)
-    if (item_base.null())
-      return;
-    Int32 lvl = item_base.level();
-    if (lvl != expected_level)
-      _badConversion(item_base, lvl, expected_level);
-#endif
+    ARCCORE_IF_HOST_CODE({
+      if (item_base.null())
+        return;
+      Int32 lvl = item_base.level();
+      if (lvl != expected_level)
+        _badConversion(item_base, lvl, expected_level);
+    });
   }
   static void _badConversion(matimpl::ConstituentItemBase item_base, Int32 level, Int32 expected_level);
 

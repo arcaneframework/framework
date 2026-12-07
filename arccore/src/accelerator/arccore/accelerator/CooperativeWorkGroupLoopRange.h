@@ -194,8 +194,8 @@ class SyclCooperativeDeviceWorkItemGrid
   //! Number of blocks in the grid
   Int32 nbBlock() const { return static_cast<Int32>(m_nd_item.get_group_range(0)); }
 
-  //! Blocks until all \a CooperativeWorkItems in the grid have arrived here.
-  void barrier() { /* Not Yet Implemented */ }
+  //! Never called: the cooperative launch is not available with SYCL
+  void barrier() {}
 
  private:
 

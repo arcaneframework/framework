@@ -14,6 +14,8 @@
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
+#include "arccore/base/NotSupportedException.h"
+
 #include "arccore/common/SequentialFor.h"
 #include "arccore/common/StridedLoopRanges.h"
 #include "arccore/common/accelerator/RunCommand.h"
@@ -264,6 +266,9 @@ _doHierarchicalLaunch(RunCommand& command, LoopBoundType bounds,
   if (nb_orig_element == 0)
     return;
   const eExecutionPolicy exec_policy = command.executionPolicy();
+  // SYCL has no barrier between the work-groups
+  if (exec_policy == eExecutionPolicy::SYCL && bounds.isCooperativeLaunch())
+    ARCCORE_THROW(NotSupportedException, "Cooperative launch is not available with SYCL");
   // In cooperative mode, setBlockSize() must always be called
   // to ensure that the block size is consistent on the host
   // (in sequential mode, only one block is needed in this case).

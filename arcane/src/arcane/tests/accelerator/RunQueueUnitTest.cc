@@ -111,8 +111,7 @@ executeTest()
   _executeTest1(false);
   _executeTest1(true);
   _executeTest3(false);
-  if (m_runner.executionPolicy() != ax::eExecutionPolicy::SYCL)
-    _executeTest3(true);
+  _executeTest3(true);
   _executeTest4();
   _executeTest5();
   _executeTest6();

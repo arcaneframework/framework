@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include "arccore/base/PlatformUtils.h"
+#include "arccore/base/NotSupportedException.h"
 
 #include "arccore/trace/ITraceMng.h"
 
@@ -48,6 +49,11 @@ void _doTestCooperativeLaunch(bool use_accelerator, Int32 max_allowed_thread)
   Accelerator::AcceleratorInitializer x(use_accelerator, max_allowed_thread);
   Runner runner(x.executionPolicy());
   RunQueue queue(makeQueue(runner));
+  // The cooperative launch is not available with SYCL
+  if (queue.executionPolicy() == eExecutionPolicy::SYCL) {
+    ASSERT_THROW(_testCooperativeLaunch_GridSync(queue, 1000, 1, 0), NotSupportedException);
+    return;
+  }
   if (queue.isAcceleratorPolicy())
     queue.setMemoryRessource(eMemoryResource::Device);
   Int32 nb_loop = 1000;

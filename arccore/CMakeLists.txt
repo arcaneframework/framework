@@ -349,6 +349,11 @@ if (DEFINED ARCCORE_ACCELERATOR_MODE)
     endif()
     set(CMAKE_CUDA_ARCHITECTURES ${CMAKE_CUDA_ARCHITECTURES} CACHE STRING "CMake architectures" FORCE)
     enable_language(CUDA)
+    # The CUDA toolkit is given, with the CUDA compiler, in the installed
+    # configuration file: 'clang' needs it and, unlike 'nvcc', is not part
+    # of it.
+    find_package(CUDAToolkit REQUIRED)
+    cmake_path(GET CUDAToolkit_BIN_DIR PARENT_PATH ARCCORE_CUDA_TOOLKIT_ROOT)
     message(STATUS "CMAKE_CUDA_COMPILER      = ${CMAKE_CUDA_COMPILER}")
     message(STATUS "CMAKE_CUDA_COMPILER_ID   = ${CMAKE_CUDA_COMPILER_ID}")
     message(STATUS "CMAKE_CUDA_HOST_COMPILER = ${CMAKE_CUDA_HOST_COMPILER}")
@@ -371,6 +376,9 @@ if (DEFINED ARCCORE_ACCELERATOR_MODE)
       set (ARCCORE_CXX_SYCL_FLAGS "${ARCANE_CXX_SYCL_FLAGS}")
     endif()
     set (ARCCORE_CXX_SYCL_FLAGS "${ARCCORE_CXX_SYCL_FLAGS}" CACHE STRING "Compilation flags for Sycl source files" FORCE)
+    # The SYCL compiler is the C++ compiler. It is given, with the SYCL
+    # flags, in the installed configuration file.
+    set (ARCCORE_SYCL_COMPILER "${CMAKE_CXX_COMPILER}")
   else()
     message(FATAL_ERROR "Unsupported ARCCORE_ACCELERATOR_MODE '${ARCCORE_ACCELERATOR_MODE}'."
       "Valid values are 'CUDA', 'HIP'/'ROCM' or 'SYCL")

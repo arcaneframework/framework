@@ -122,6 +122,8 @@ typedef ARCCORE_TYPE_INT64 Int64;
    on the device and the host
  - ARCCORE_DEVICE: indicates that the method/variable is accessible only on
    the device.
+ - ARCCORE_IF_HOST_CODE(code): 'code' is compiled only for the host
+ - ARCCORE_IF_DEVICE_CODE(code): 'code' is compiled only for the device
 */
 
 #if defined(__SYCL_DEVICE_ONLY__)
@@ -151,6 +153,21 @@ typedef ARCCORE_TYPE_INT64 Int64;
 
 #ifndef ARCCORE_DEVICE
 #define ARCCORE_DEVICE
+#endif
+
+// With its generic target, AdaptiveCpp compiles the host code and the device
+// code in a single pass: ARCCORE_DEVICE_CODE is not defined and the compiler
+// makes the choice.
+#if defined(ARCCORE_HAS_SYCL) && defined(__ADAPTIVECPP__)
+#include <AdaptiveCpp/sycl/libkernel/backend.hpp>
+#define ARCCORE_IF_HOST_CODE(...) __acpp_if_target_host(__VA_ARGS__;)
+#define ARCCORE_IF_DEVICE_CODE(...) __acpp_if_target_device(__VA_ARGS__;)
+#elif defined(ARCCORE_DEVICE_CODE)
+#define ARCCORE_IF_HOST_CODE(...)
+#define ARCCORE_IF_DEVICE_CODE(...) __VA_ARGS__
+#else
+#define ARCCORE_IF_HOST_CODE(...) __VA_ARGS__
+#define ARCCORE_IF_DEVICE_CODE(...)
 #endif
 
 #if defined(ARCCORE_HAS_CUDA) && defined(__CUDACC__)
@@ -627,7 +644,7 @@ arccoreCheckRange(Int64 i, Int64 min_value_inclusive, Int64 max_value_exclusive)
   if (i >= min_value_inclusive && i < max_value_exclusive)
     return;
 #ifndef ARCCORE_DEVICE_CODE
-  arccoreRangeError(i, min_value_inclusive, max_value_exclusive);
+  ARCCORE_IF_HOST_CODE(arccoreRangeError(i, min_value_inclusive, max_value_exclusive));
 #elif defined(ARCCORE_DEVICE_TARGET_CUDA)
   // Code for the device.
   // assert() is available for CUDA.

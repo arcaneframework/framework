@@ -50,6 +50,8 @@
   Float16.h
   Float128.h
   FloatConversion.h
+  FloatingPointExceptionSentry.cc
+  FloatingPointExceptionSentry.h
   FloatInfo.h
   FixedArray.h
   ForLoopRunInfo.h

@@ -244,11 +244,11 @@ extern "C" void arcaneTestSycl5()
   {
     auto command = makeCommand(queue);
     Span<Int32> inout_data(data.to1DSpan());
-    ReducerSum<Int64> reducer1(command);
-    command << RUNCOMMAND_LOOP1(iter, N)
+    ReducerSum2<Int64> reducer1(command);
+    command << RUNCOMMAND_LOOP1(iter, N, reducer1)
     {
       auto [i] = iter();
-      reducer1.add(inout_data[i]);
+      reducer1.combine(inout_data[i]);
       inout_data[i] *= 4;
     };
   }

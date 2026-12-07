@@ -62,9 +62,13 @@ set(ARCCORE_HAS_CUDA "@ARCCORE_HAS_CUDA@" CACHE BOOL "Is Arccore compiled with C
 set(ARCCORE_HAS_HIP "@ARCCORE_HAS_HIP@" CACHE BOOL "Is Arccore compiled with ROCM/HIP support?" FORCE)
 set(ARCCORE_HAS_SYCL "@ARCCORE_HAS_SYCL@" CACHE BOOL "Is Arccore compiled with SYCK support?" FORCE)
 set(ARCCORE_CUDA_COMPILER_HINT "@CMAKE_CUDA_COMPILER@")
+set(ARCCORE_CUDA_TOOLKIT_ROOT_HINT "@ARCCORE_CUDA_TOOLKIT_ROOT@")
 set(ARCCORE_HIP_COMPILER_HINT "@CMAKE_HIP_COMPILER@")
 set(ARCCORE_HIP_DIR_HINT "@Hip_DIR@")
 set(ARCCORE_HIP_PLATFORM_HINT "@CMAKE_HIP_PLATFORM@")
+set(ARCCORE_SYCL_COMPILER_HINT "@ARCCORE_SYCL_COMPILER@")
+set(ARCCORE_SYCL_FLAGS_HINT "@ARCCORE_CXX_SYCL_FLAGS@")
+set(ARCCORE_DEFAULT_CUDA_ARCHITECTURES "@CMAKE_CUDA_ARCHITECTURES@" CACHE STRING "Default CUDA architectures" FORCE)
 set(ARCCORE_DEFAULT_HIP_ARCHITECTURES "@CMAKE_HIP_ARCHITECTURES@" CACHE STRING "Default GPU architectures?" FORCE)
 set(ARCCORE_HAS_ACCELERATOR_API TRUE CACHE BOOL "True if Arccore has accelerator API" FORCE)
 
@@ -83,11 +87,23 @@ macro(arccore_internal_enable_cuda)
     endif()
     message(STATUS "ArccoreCUDA: CMAKE_CUDA_COMPILER = ${CMAKE_CUDA_COMPILER}")
 
-    enable_language(CUDA)
-    # A partir de CMake 3.18, il faut spécifier une architecture GPU pour CUDA
-    if (NOT CMAKE_CUDA_ARCHITECTURES)
-      set(CMAKE_CUDA_ARCHITECTURES 75 CACHE STRING "Default architectures" FORCE)
+    # With 'clang', the command 'enable_language(CUDA)' also needs the CUDA
+    # toolkit ('nvcc' uses its own). If the CMake or environment variable
+    # 'CUDAToolkit_ROOT' is not defined, use the one used to build Arccore.
+    if(ARCCORE_CUDA_TOOLKIT_ROOT_HINT AND NOT CUDAToolkit_ROOT
+        AND NOT DEFINED ENV{CUDAToolkit_ROOT})
+      set(CUDAToolkit_ROOT "${ARCCORE_CUDA_TOOLKIT_ROOT_HINT}")
     endif()
+
+    # The command 'enable_language(CUDA)' sets 'CMAKE_CUDA_ARCHITECTURES' to
+    # the default architecture of the compiler if it is not defined. If
+    # neither this variable nor the environment variable 'CUDAARCHS' is
+    # defined, use the architectures used to build Arccore.
+    if(ARCCORE_DEFAULT_CUDA_ARCHITECTURES AND NOT CMAKE_CUDA_ARCHITECTURES
+        AND NOT DEFINED ENV{CUDAARCHS})
+      set(CMAKE_CUDA_ARCHITECTURES ${ARCCORE_DEFAULT_CUDA_ARCHITECTURES} CACHE STRING "Default architectures" FORCE)
+    endif()
+    enable_language(CUDA)
 
     find_package(CUDAToolkit REQUIRED)
   else()

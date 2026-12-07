@@ -99,29 +99,29 @@ class EnumeratorTraceWrapper
   ARCCORE_HOST_DEVICE EnumeratorTraceWrapper(TrueEnumerator&& tenum)
   : TrueEnumerator(tenum)
   {
-#ifndef ARCCORE_DEVICE_CODE
-    m_tracer = TracerInterface::singleton();
-    if (m_tracer)
-      m_tracer->enterEnumerator(*this, m_infos);
-#endif
+    ARCCORE_IF_HOST_CODE({
+      m_tracer = TracerInterface::singleton();
+      if (m_tracer)
+        m_tracer->enterEnumerator(*this, m_infos);
+    });
   }
   ARCCORE_HOST_DEVICE EnumeratorTraceWrapper(TrueEnumerator&& tenum, [[maybe_unused]] const TraceInfo& ti)
   : TrueEnumerator(tenum)
   {
-#ifndef ARCCORE_DEVICE_CODE
-    m_tracer = TracerInterface::singleton();
-    if (m_tracer) {
-      m_infos.setTraceInfo(&ti);
-      m_tracer->enterEnumerator(*this, m_infos);
-    }
-#endif
+    ARCCORE_IF_HOST_CODE({
+      m_tracer = TracerInterface::singleton();
+      if (m_tracer) {
+        m_infos.setTraceInfo(&ti);
+        m_tracer->enterEnumerator(*this, m_infos);
+      }
+    });
   }
   ARCCORE_HOST_DEVICE ~EnumeratorTraceWrapper() ARCANE_NOEXCEPT_FALSE
   {
-#ifndef ARCCORE_DEVICE_CODE
-    if (m_tracer)
-      m_tracer->exitEnumerator(*this, m_infos);
-#endif
+    ARCCORE_IF_HOST_CODE({
+      if (m_tracer)
+        m_tracer->exitEnumerator(*this, m_infos);
+    });
   }
 
  private:

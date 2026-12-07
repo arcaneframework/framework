@@ -343,25 +343,24 @@ class HostDeviceReducerBase
   : m_host_memory_for_reduced_value(rhs.m_host_memory_for_reduced_value)
   , m_local_value(rhs.m_local_value)
   {
-#ifdef ARCCORE_DEVICE_CODE
-    m_grid_memory_info = rhs.m_grid_memory_info;
+    ARCCORE_IF_DEVICE_CODE(m_grid_memory_info = rhs.m_grid_memory_info);
     //int threadId = threadIdx.x + blockDim.x * threadIdx.y + (blockDim.x * blockDim.y) * threadIdx.z;
     //if (threadId==0)
     //printf("Create ref device Id=%d parent=%p\n",threadId,&rhs);
-#else
-    m_memory_impl = rhs.m_memory_impl;
-    if (m_memory_impl) {
-      m_grid_memory_info = m_memory_impl->gridMemoryInfo();
-    }
-    //std::cout << String::format("Reduce: host copy this={0} rhs={1} mem={2} device_count={3}\n",this,&rhs,m_memory_impl,(void*)m_grid_device_count);
-    m_atomic_parent_value = rhs.m_atomic_parent_value;
-    m_local_value = ReduceFunctor::identity();
-    m_atomic_value = m_local_value;
-    //std::cout << String::format("Reduce copy host  this={0} parent_value={1} rhs={2}\n",this,(void*)m_parent_value,&rhs); std::cout.flush();
-    //if (!rhs.m_is_master_instance)
-    //ARCCORE_FATAL("Only copy from master instance is allowed");
-    //printf("Create ref host parent_value=%p this=%p rhs=%p\n",(void*)m_parent_value,(void*)this,(void*)&rhs);
-#endif
+    ARCCORE_IF_HOST_CODE({
+      m_memory_impl = rhs.m_memory_impl;
+      if (m_memory_impl) {
+        m_grid_memory_info = m_memory_impl->gridMemoryInfo();
+      }
+      //std::cout << String::format("Reduce: host copy this={0} rhs={1} mem={2} device_count={3}\n",this,&rhs,m_memory_impl,(void*)m_grid_device_count);
+      m_atomic_parent_value = rhs.m_atomic_parent_value;
+      m_local_value = ReduceFunctor::identity();
+      m_atomic_value = m_local_value;
+      //std::cout << String::format("Reduce copy host  this={0} parent_value={1} rhs={2}\n",this,(void*)m_parent_value,&rhs); std::cout.flush();
+      //if (!rhs.m_is_master_instance)
+      //ARCCORE_FATAL("Only copy from master instance is allowed");
+      //printf("Create ref host parent_value=%p this=%p rhs=%p\n",(void*)m_parent_value,(void*)this,(void*)&rhs);
+    });
   }
 #endif
 
@@ -610,17 +609,20 @@ class HostDeviceReducer2
 /*---------------------------------------------------------------------------*/
 
 /*!
- * \brief Implementation of the reduction for the SYCL backend.
+ * \brief Version 1 of the reduction for the SYCL backend.
  *
- * \warning Currently there is no implementation. This class only allows
- * compilation.
+ * The version 1 does the reduction in the destructor, which SYCL does not
+ * allow. This class only allows compilation: its creation raises an error.
  */
 template <typename DataType, typename ReduceFunctor>
 class SyclReducer
 {
  public:
 
-  explicit SyclReducer(RunCommand&) {}
+  explicit SyclReducer(RunCommand&)
+  {
+    ARCCORE_FATAL("The version 1 of the reducers is not available with SYCL. Use 'ReducerSum2', 'ReducerMax2' or 'ReducerMin2'");
+  }
 
  public:
 

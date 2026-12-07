@@ -292,7 +292,7 @@ ARCCORE_HOST_DEVICE inline void
 arcaneMathError(long double arg_value, const char* func_name)
 {
 #ifndef ARCCORE_DEVICE_CODE
-  _internalArcaneMathError(arg_value, func_name);
+  ARCCORE_IF_HOST_CODE(_internalArcaneMathError(arg_value, func_name));
 #else
   ARCANE_UNUSED(arg_value);
   ARCANE_UNUSED(func_name);
@@ -312,7 +312,7 @@ ARCCORE_HOST_DEVICE inline void
 arcaneMathError(long double arg_value1, long double arg_value2, const char* func_name)
 {
 #ifndef ARCCORE_DEVICE_CODE
-  _internalArcaneMathError(arg_value1, arg_value2, func_name);
+  ARCCORE_IF_HOST_CODE(_internalArcaneMathError(arg_value1, arg_value2, func_name));
 #else
   ARCANE_UNUSED(arg_value1);
   ARCANE_UNUSED(arg_value2);
@@ -845,7 +845,7 @@ arcaneCheckAt(Int64 i, Int64 max_size)
 {
 #ifndef ARCCORE_DEVICE_CODE
   if (i < 0 || i >= max_size)
-    arcaneRangeError(i, max_size);
+    ARCCORE_IF_HOST_CODE(arcaneRangeError(i, max_size));
 #else
   ARCANE_UNUSED(i);
   ARCANE_UNUSED(max_size);

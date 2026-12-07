@@ -14,18 +14,14 @@
 #include "arccore/accelerator_native/SyclAccelerator.h"
 
 #include "arccore/base/FatalErrorException.h"
-#include "arccore/base/NotImplementedException.h"
 #include "arccore/base/NotSupportedException.h"
 
-#include "arccore/common/AlignedMemoryAllocator.h"
-#include "arccore/common/AllocatedMemoryInfo.h"
 #include "arccore/common/internal/MemoryUtilsInternal.h"
 #include "arccore/common/internal/IMemoryResourceMngInternal.h"
 
 #include "arccore/common/accelerator/RunQueueBuildInfo.h"
 #include "arccore/common/accelerator/Memory.h"
 #include "arccore/common/accelerator/DeviceInfoList.h"
-#include "arccore/common/accelerator/KernelLaunchArgs.h"
 #include "arccore/common/accelerator/RunQueue.h"
 #include "arccore/common/accelerator/DeviceMemoryInfo.h"
 #include "arccore/common/accelerator/NativeStream.h"
@@ -34,139 +30,201 @@
 #include "arccore/common/accelerator/internal/RunCommandImpl.h"
 #include "arccore/common/accelerator/internal/IRunQueueStream.h"
 #include "arccore/common/accelerator/internal/IRunQueueEventImpl.h"
+#include "arccore/common/accelerator/internal/AcceleratorMemoryAllocatorBase.h"
 
 namespace Arcane::Accelerator::Sycl
 {
-using Arcane::Accelerator::Impl::KernelLaunchArgs;
-
-#define ARCCORE_SYCL_FUNC_NOT_HANDLED \
-  std::cout << "WARNING: SYCL: function not handled " << A_FUNCINFO << "\n"
-
 class SyclRunnerRuntime;
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-// This file is used for allocations.
-// It must therefore always exist because we do not know when
+// Starts the SYCL runtime when this library is loaded. At exit, the queues
+// below are then destroyed before the driver of the device shuts down.
+sycl::queue global_startup_queue;
+
+// Default queue of each device. They share one context.
+// These queues are used for allocations.
+// They must therefore always exist because we do not know when
 // the last deallocation will occur.
-sycl::queue global_default_queue;
+std::vector<sycl::queue> global_default_queues;
 namespace
 {
+  //! Current device of the thread
+  thread_local Int32 global_current_device = 0;
+
+  //! Default queue of the current device of the thread
   sycl::queue& _defaultQueue()
   {
-    return global_default_queue;
+    return global_default_queues[global_current_device];
   }
 } // namespace
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-/*!
- * \brief Base class for a specific 'Sycl' allocator.
- */
-class SyclMemoryAllocatorBase
-: public AlignedMemoryAllocator
+class ConcreteAllocator
 {
  public:
 
-  SyclMemoryAllocatorBase()
-  : AlignedMemoryAllocator(128)
-  {}
+  virtual ~ConcreteAllocator() = default;
 
-  bool hasRealloc(MemoryAllocationArgs) const override { return true; }
-  AllocatedMemoryInfo allocate(MemoryAllocationArgs args, Int64 new_size) override
+ public:
+
+  virtual void* _allocate(size_t new_size, sycl::queue& q) = 0;
+};
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+template <typename ConcreteAllocatorType>
+class UnderlyingAllocator
+: public AcceleratorMemoryAllocatorBase::IUnderlyingAllocator
+{
+ public:
+
+  UnderlyingAllocator() = default;
+
+ public:
+
+  void* allocateMemory(Int64 size) final
   {
-    sycl::queue& q = _defaultQueue();
-    void* out = nullptr;
-    _allocate(&out, new_size, args, q);
+    void* out = m_concrete_allocator._allocate(size, _defaultQueue());
     if (!out)
-      ARCCORE_FATAL("Can not allocate memory size={0}", new_size);
-    Int64 a = reinterpret_cast<Int64>(out);
-    if ((a % 128) != 0)
-      ARCCORE_FATAL("Bad alignment for SYCL allocator: offset={0}", (a % 128));
-    return { out, new_size };
+      ARCCORE_FATAL("Can not allocate memory size={0}", size);
+    return out;
   }
-  AllocatedMemoryInfo reallocate(MemoryAllocationArgs args, AllocatedMemoryInfo current_ptr, Int64 new_size) override
+  void freeMemory(void* ptr, [[maybe_unused]] Int64 size) final
   {
-    sycl::queue& q = _defaultQueue();
-    AllocatedMemoryInfo a = allocate(args, new_size);
-    q.submit([&](sycl::handler& cgh) {
-      cgh.memcpy(a.baseAddress(), current_ptr.baseAddress(), current_ptr.size());
-    });
-    q.wait();
-
-    deallocate(args, current_ptr);
-    return a;
+    sycl::free(ptr, _defaultQueue());
   }
-  void deallocate(MemoryAllocationArgs args, AllocatedMemoryInfo ptr) override
+
+  void doMemoryCopy(void* destination, const void* source, Int64 size) final
   {
-    sycl::queue& q = _defaultQueue();
-    _deallocate(ptr.baseAddress(), args, q);
+    if (size == 0)
+      return;
+    _defaultQueue().memcpy(destination, source, size).wait();
   }
 
- protected:
+  eMemoryResource memoryResource() const final
+  {
+    return m_concrete_allocator.memoryResource();
+  }
 
-  virtual void _allocate(void** ptr, size_t new_size, MemoryAllocationArgs, sycl::queue& q) = 0;
-  virtual void _deallocate(void* ptr, MemoryAllocationArgs, sycl::queue& q) = 0;
+ public:
+
+  ConcreteAllocatorType m_concrete_allocator;
+};
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+class UnifiedMemoryConcreteAllocator
+: public ConcreteAllocator
+{
+ public:
+
+  void* _allocate(size_t new_size, sycl::queue& q) final
+  {
+    return sycl::malloc_shared(new_size, q);
+  }
+
+  constexpr eMemoryResource memoryResource() const { return eMemoryResource::UnifiedMemory; }
 };
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
 class UnifiedMemorySyclMemoryAllocator
-: public SyclMemoryAllocatorBase
+: public AcceleratorMemoryAllocatorBase
 {
- protected:
+ public:
 
-  void _allocate(void** ptr, size_t new_size, MemoryAllocationArgs, sycl::queue& q) override
+  UnifiedMemorySyclMemoryAllocator()
+  : AcceleratorMemoryAllocatorBase("UnifiedMemorySyclMemory", new UnderlyingAllocator<UnifiedMemoryConcreteAllocator>())
   {
-    *ptr = sycl::malloc_shared(new_size, q);
   }
-  void _deallocate(void* ptr, MemoryAllocationArgs, sycl::queue& q) override
+
+ public:
+
+  void initialize()
   {
-    sycl::free(ptr, q);
+    _doInitializeUVM(true);
   }
-  eMemoryResource memoryResource() const override { return eMemoryResource::UnifiedMemory; }
+};
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+class HostPinnedConcreteAllocator
+: public ConcreteAllocator
+{
+ public:
+
+  void* _allocate(size_t new_size, sycl::queue& q) final
+  {
+    return sycl::malloc_host(new_size, q);
+  }
+
+  constexpr eMemoryResource memoryResource() const { return eMemoryResource::HostPinned; }
 };
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
 class HostPinnedSyclMemoryAllocator
-: public SyclMemoryAllocatorBase
+: public AcceleratorMemoryAllocatorBase
 {
- protected:
+ public:
 
-  void _allocate(void** ptr, size_t new_size, MemoryAllocationArgs, sycl::queue& q) override
+  HostPinnedSyclMemoryAllocator()
+  : AcceleratorMemoryAllocatorBase("HostPinnedSyclMemory", new UnderlyingAllocator<HostPinnedConcreteAllocator>())
   {
-    // TODO: Make host-pinned
-    *ptr = sycl::malloc_host(new_size, q);
   }
-  void _deallocate(void* ptr, MemoryAllocationArgs, sycl::queue& q) override
+
+ public:
+
+  void initialize()
   {
-    sycl::free(ptr, q);
+    _doInitializeHostPinned(true);
   }
-  eMemoryResource memoryResource() const override { return eMemoryResource::HostPinned; }
+};
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+class DeviceConcreteAllocator
+: public ConcreteAllocator
+{
+ public:
+
+  void* _allocate(size_t new_size, sycl::queue& q) final
+  {
+    return sycl::malloc_device(new_size, q);
+  }
+
+  constexpr eMemoryResource memoryResource() const { return eMemoryResource::Device; }
 };
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
 class DeviceSyclMemoryAllocator
-: public SyclMemoryAllocatorBase
+: public AcceleratorMemoryAllocatorBase
 {
- protected:
+ public:
 
-  void _allocate(void** ptr, size_t new_size, MemoryAllocationArgs, sycl::queue& q) override
+  DeviceSyclMemoryAllocator()
+  : AcceleratorMemoryAllocatorBase("DeviceSyclMemoryAllocator", new UnderlyingAllocator<DeviceConcreteAllocator>())
   {
-    *ptr = sycl::malloc_device(new_size, q);
   }
-  void _deallocate(void* ptr, MemoryAllocationArgs, sycl::queue& q) override
+
+ public:
+
+  void initialize()
   {
-    sycl::free(ptr, q);
+    _doInitializeDevice(true);
   }
-  eMemoryResource memoryResource() const override { return eMemoryResource::Device; }
 };
 
 /*---------------------------------------------------------------------------*/
@@ -178,6 +236,23 @@ namespace
   HostPinnedSyclMemoryAllocator host_pinned_sycl_memory_allocator;
   DeviceSyclMemoryAllocator device_sycl_memory_allocator;
 } // namespace
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+void initializeSyclMemoryAllocators()
+{
+  unified_memory_sycl_memory_allocator.initialize();
+  device_sycl_memory_allocator.initialize();
+  host_pinned_sycl_memory_allocator.initialize();
+}
+
+void finalizeSyclMemoryAllocators(ITraceMng* tm)
+{
+  unified_memory_sycl_memory_allocator.finalize(tm);
+  device_sycl_memory_allocator.finalize(tm);
+  host_pinned_sycl_memory_allocator.finalize(tm);
+}
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -214,8 +289,9 @@ class SyclRunQueueStream
   void copyMemory(const MemoryCopyArgs& args) override
   {
     auto source_bytes = args.source().bytes();
-    m_sycl_stream->memcpy(args.destination().data(), source_bytes.data(),
-                          source_bytes.size());
+    if (source_bytes.size() != 0)
+      m_sycl_stream->memcpy(args.destination().data(), source_bytes.data(),
+                            source_bytes.size());
     if (!args.isAsync())
       this->barrier();
   }
@@ -297,25 +373,15 @@ class SyclRunQueueEvent
  public:
 
   // Record the event within a RunQueue
-  void recordQueue([[maybe_unused]] Impl::IRunQueueStream* stream) final
+  void recordQueue(Impl::IRunQueueStream* stream) final
   {
     ARCCORE_CHECK_POINTER(stream);
     auto* rq = static_cast<SyclRunQueueStream*>(stream);
     m_sycl_event = rq->lastCommandEvent();
-#if defined(__ADAPTIVECPP__)
-    m_recorded_stream = stream;
-    // TODO: Check if anything needs to be done
-#elif defined(__INTEL_LLVM_COMPILER)
-    //m_sycl_event = rq->trueStream().ext_oneapi_submit_barrier();
-#else
-    ARCCORE_THROW(NotSupportedException, "Only supported for AdaptiveCpp and Intel DPC++ implementation");
-#endif
   }
 
   void wait() final
   {
-    //ARCCORE_SYCL_FUNC_NOT_HANDLED;
-    // TODO: Check exactly what this means
     m_sycl_event.wait();
   }
 
@@ -354,13 +420,13 @@ class SyclRunQueueEvent
 
   bool hasPendingWork() final
   {
-    ARCCORE_THROW(NotImplementedException, "hasPendingWork()");
+    auto status = m_sycl_event.get_info<sycl::info::event::command_execution_status>();
+    return status != sycl::info::event_command_status::complete;
   }
 
  private:
 
   sycl::event m_sycl_event;
-  Impl::IRunQueueStream* m_recorded_stream = nullptr;
 };
 
 /*---------------------------------------------------------------------------*/
@@ -383,7 +449,7 @@ class SyclRunnerRuntime
   {
     // TODO Waiting on the default queue is not strictly equivalent
     // to the CUDA barrier which synchronizes the entire device.
-    m_default_queue->wait();
+    _defaultQueue().wait();
   }
   eExecutionPolicy executionPolicy() const override
   {
@@ -410,24 +476,26 @@ class SyclRunnerRuntime
   {
   }
 
-  void setCurrentDevice([[maybe_unused]] DeviceId device_id) final
+  void setCurrentDevice(DeviceId device_id) final
   {
-    ARCCORE_SYCL_FUNC_NOT_HANDLED;
+    Int32 id = device_id.asInt32();
+    ARCCORE_FATAL_IF(!device_id.isAccelerator(), "Device {0} is not an accelerator device", id);
+    ARCCORE_FATAL_IF(id >= m_device_info_list.nbDevice(), "Device {0} does not exist", id);
+    global_current_device = id;
   }
   const IDeviceInfoList* deviceInfoList() override { return &m_device_info_list; }
 
   void getPointerAttribute(PointerAttribute& attribute, const void* ptr) override
   {
-    sycl::usm::alloc sycl_mem_type = sycl::get_pointer_type(ptr, *m_default_context);
+    sycl::context context = _defaultQueue().get_context();
+    sycl::usm::alloc sycl_mem_type = sycl::get_pointer_type(ptr, context);
     ePointerMemoryType mem_type = ePointerMemoryType::Unregistered;
     const void* host_ptr = nullptr;
     const void* device_ptr = nullptr;
+    // With USM, a pointer has the same value on the host and on the device
     if (sycl_mem_type == sycl::usm::alloc::host) {
-      // HostPinned. Must be accessible from the device but
-      //
       mem_type = ePointerMemoryType::Host;
       host_ptr = ptr;
-      // TODO: Look into how to retrieve the value
       device_ptr = ptr;
     }
     else if (sycl_mem_type == sycl::usm::alloc::device) {
@@ -436,81 +504,59 @@ class SyclRunnerRuntime
     }
     else if (sycl_mem_type == sycl::usm::alloc::shared) {
       mem_type = ePointerMemoryType::Managed;
-      // TODO: for now we fill it with the pointer because we don't
-      // know how to retrieve the info.
       host_ptr = ptr;
       device_ptr = ptr;
     }
-    // TODO: to be corrected
+    // Index of the device of the allocation
     Int32 device_id = 0;
+    if (sycl_mem_type != sycl::usm::alloc::unknown) {
+      sycl::device device = sycl::get_pointer_device(ptr, context);
+      for (Int32 i = 0, n = m_device_info_list.nbDevice(); i < n; ++i)
+        if (global_default_queues[i].get_device() == device)
+          device_id = i;
+    }
     _fillPointerAttribute(attribute, mem_type, device_id, ptr, device_ptr, host_ptr);
   }
 
-  DeviceMemoryInfo getDeviceMemoryInfo([[maybe_unused]] DeviceId device_id) override
+  DeviceMemoryInfo getDeviceMemoryInfo(DeviceId device_id) override
   {
-    return {};
+    Int32 id = device_id.asInt32();
+    ARCCORE_FATAL_IF(id >= m_device_info_list.nbDevice(), "Device {0} does not exist", id);
+    sycl::device device = global_default_queues[id].get_device();
+    DeviceMemoryInfo dmi;
+    dmi.setTotalMemory(device.get_info<sycl::info::device::global_mem_size>());
+    // The free memory is only given by extensions
+#if defined(ACPP_EXT_DEVICE_FREE_MEMORY)
+    if (device.has(sycl::aspect::AdaptiveCpp_free_memory))
+      dmi.setFreeMemory(device.get_info<sycl::info::device::AdaptiveCpp_free_memory>());
+#elif defined(__INTEL_LLVM_COMPILER)
+    if (device.has(sycl::aspect::ext_intel_free_memory))
+      dmi.setFreeMemory(device.get_info<sycl::ext::intel::info::device::free_memory>());
+#endif
+    return dmi;
   }
 
-  KernelLaunchArgs computeKernalLaunchArgs(const KernelLaunchArgs& orig_args,
-                                           const void* kernel_ptr,
-                                           Int64 total_loop_size) override
-  {
-    Int32 shared_memory = orig_args.sharedMemorySize();
-    if (orig_args.isCooperative()) {
-      // In cooperative mode, ensures that we do not launch more blocks
-      // than the maximum that can reside on the GPU.
-      // Int32 nb_thread = orig_args.nbThreadPerBlock();
-      Int32 nb_block = orig_args.nbBlockPerGrid();
-      // With Sycl, there is no way to retrieve the maximum number
-      // of active blocks for a given function and number of threads.
-      // We assume we can take a maximum of 4 blocks per SM.
-      int nb_block_per_sm = 4;
-      int max_block = nb_block_per_sm * m_multi_processor_count;
-      if (nb_block > max_block) {
-        KernelLaunchArgs modified_args(orig_args);
-        modified_args.setNbBlockPerGrid(max_block);
-        return modified_args;
-      }
-    }
-    return orig_args;
-  }
+  void fillDevices(bool is_verbose);
 
-  void fillDevicesAndSetDefaultQueue(bool is_verbose);
-  sycl::queue& defaultQueue() const { return *m_default_queue; }
-  sycl::device& defaultDevice() const { return *m_default_device; }
-
-  void finalize(ITraceMng*) override
+  void finalize(ITraceMng* tm) override
   {
-    // Removes the global queue used for allocations.
-    global_default_queue = sycl::queue{};
+    finalizeSyclMemoryAllocators(tm);
   }
 
  private:
 
   Impl::DeviceInfoList m_device_info_list;
-  std::unique_ptr<sycl::device> m_default_device;
-  std::unique_ptr<sycl::context> m_default_context;
-  std::unique_ptr<sycl::queue> m_default_queue;
-  int m_multi_processor_count = 0;
-
- private:
-
-  void _init(sycl::device& device)
-  {
-    m_default_device = std::make_unique<sycl::device>(device);
-    m_default_queue = std::make_unique<sycl::queue>(device);
-    m_default_context = std::make_unique<sycl::context>(device);
-  }
 };
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
 SyclRunQueueStream::
-SyclRunQueueStream(SyclRunnerRuntime* runtime, const RunQueueBuildInfo& bi)
+SyclRunQueueStream(SyclRunnerRuntime* runtime, const RunQueueBuildInfo&)
 : m_runtime(runtime)
 {
-  sycl::device& d = runtime->defaultDevice();
+  // The queue is on the current device and uses the common context
+  sycl::queue& q = _defaultQueue();
   // Indicates that the launched commands are implicitly executed one after
   // the other.
   auto queue_property = sycl::property::queue::in_order();
@@ -521,19 +567,15 @@ SyclRunQueueStream(SyclRunnerRuntime* runtime, const RunQueueBuildInfo& bi)
   // Error handler.
   sycl::async_handler err_handler;
   err_handler = _getAsyncHandler();
-  if (bi.isDefault())
-    m_sycl_stream = std::make_unique<sycl::queue>(d, err_handler, queue_properties);
-  else {
-    ARCCORE_SYCL_FUNC_NOT_HANDLED;
-    m_sycl_stream = std::make_unique<sycl::queue>(d, err_handler, queue_properties);
-  }
+  // SYCL queues have no priority
+  m_sycl_stream = std::make_unique<sycl::queue>(q.get_context(), q.get_device(), err_handler, queue_properties);
 }
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
 void SyclRunnerRuntime::
-fillDevicesAndSetDefaultQueue(bool is_verbose)
+fillDevices(bool is_verbose)
 {
   if (is_verbose) {
     for (auto platform : sycl::platform::get_platforms()) {
@@ -543,27 +585,41 @@ fillDevicesAndSetDefaultQueue(bool is_verbose)
     }
   }
 
-  sycl::device device{ sycl::gpu_selector_v };
-  if (is_verbose)
-    std::cout << "\nDevice: " << device.get_info<sycl::info::device::name>()
-              << "\nVersion=" << device.get_info<sycl::info::device::version>()
-              << "\nDriverVersion=" << device.get_info<sycl::info::device::driver_version>()
-              << "\nMaxComputeUnits=" << device.get_info<sycl::info::device::max_compute_units>()
-              << "\nMaxWorkGroupSize=" << device.get_info<sycl::info::device::max_work_group_size>()
-              << "\nLocalMemSize=" << device.get_info<sycl::info::device::local_mem_size>()
-              << "\nGlobalMemSize=" << device.get_info<sycl::info::device::global_mem_size>()
-              << "\nMaxMemAllocSize=" << device.get_info<sycl::info::device::max_mem_alloc_size>()
-              << "\n";
-  m_multi_processor_count = device.get_info<sycl::info::device::max_compute_units>();
-  // For now, we take the first found queue as the default and only
-  // consider one accessible device.
-  _init(device);
+  if (sycl::device::get_devices(sycl::info::device_type::gpu).empty())
+    ARCCORE_FATAL("No GPU device is available for the SYCL runtime");
 
-  DeviceInfo device_info;
-  device_info.setDescription("No description info");
-  device_info.setDeviceId(DeviceId(0));
-  device_info.setName(device.get_info<sycl::info::device::name>());
-  m_device_info_list.addDevice(device_info);
+  // The devices are the GPUs of the platform of the default GPU.
+  // They share one context, as required to use USM memory in their queues.
+  sycl::device default_device{ sycl::gpu_selector_v };
+  std::vector<sycl::device> devices = default_device.get_platform().get_devices(sycl::info::device_type::gpu);
+  sycl::context context(devices);
+
+  Int32 index = 0;
+  for (const sycl::device& device : devices) {
+    std::ostringstream ostr;
+    std::ostream& o = ostr;
+    o << "\nDevice " << index << " name=" << device.get_info<sycl::info::device::name>() << "\n";
+    o << " Version = " << device.get_info<sycl::info::device::version>() << "\n";
+    o << " DriverVersion = " << device.get_info<sycl::info::device::driver_version>() << "\n";
+    o << " MaxComputeUnits = " << device.get_info<sycl::info::device::max_compute_units>() << "\n";
+    o << " MaxWorkGroupSize = " << device.get_info<sycl::info::device::max_work_group_size>() << "\n";
+    o << " LocalMemSize = " << device.get_info<sycl::info::device::local_mem_size>() << "\n";
+    o << " GlobalMemSize = " << device.get_info<sycl::info::device::global_mem_size>() << "\n";
+    o << " MaxMemAllocSize = " << device.get_info<sycl::info::device::max_mem_alloc_size>() << "\n";
+
+    String description(ostr.str());
+    if (is_verbose)
+      std::cout << description;
+
+    global_default_queues.emplace_back(context, device);
+
+    DeviceInfo device_info;
+    device_info.setDescription(description);
+    device_info.setDeviceId(DeviceId(index));
+    device_info.setName(device.get_info<sycl::info::device::name>());
+    m_device_info_list.addDevice(device_info);
+    ++index;
+  }
 }
 
 /*---------------------------------------------------------------------------*/
@@ -586,6 +642,15 @@ namespace
 {
 Arcane::Accelerator::Sycl::SyclRunnerRuntime global_sycl_runtime;
 Arcane::Accelerator::Sycl::SyclMemoryCopier global_sycl_memory_copier;
+
+void _setAllocator(Arcane::Accelerator::AcceleratorMemoryAllocatorBase* allocator)
+{
+  using namespace Arcane;
+  IMemoryResourceMngInternal* mrm = MemoryUtils::getDataMemoryResourceMng()->_internal();
+  eMemoryResource mem = allocator->memoryResource();
+  mrm->setAllocator(mem, allocator);
+  mrm->setMemoryPool(mem, allocator->memoryPool());
+}
 } // namespace
 
 /*---------------------------------------------------------------------------*/
@@ -606,8 +671,9 @@ copy(ConstMemoryView from, [[maybe_unused]] eMemoryResource from_mem,
     queue->copyMemory(MemoryCopyArgs(to.bytes(), from.bytes()).addAsync(queue->isAsync()));
     return;
   }
-  sycl::queue& q = global_sycl_runtime.defaultQueue();
-  q.memcpy(to.data(), from.data(), from.bytes().size()).wait();
+  if (from.bytes().size() == 0)
+    return;
+  _defaultQueue().memcpy(to.data(), from.data(), from.bytes().size()).wait();
 }
 
 } // namespace Arcane::Accelerator::Sycl
@@ -624,16 +690,16 @@ arcaneRegisterAcceleratorRuntimesycl(Arcane::Accelerator::RegisterRuntimeInfo& i
   using namespace Arcane::Accelerator::Sycl;
   Arcane::Accelerator::Impl::setUsingSYCLRuntime(true);
   Arcane::Accelerator::Impl::setSYCLRunQueueRuntime(&global_sycl_runtime);
+  initializeSyclMemoryAllocators();
   MemoryUtils::setAcceleratorHostMemoryAllocator(&unified_memory_sycl_memory_allocator);
   MemoryUtils::setDefaultDataMemoryResource(eMemoryResource::UnifiedMemory);
   IMemoryResourceMngInternal* mrm = MemoryUtils::getDataMemoryResourceMng()->_internal();
   mrm->setIsAccelerator(true);
-  mrm->setAllocator(eMemoryResource::UnifiedMemory, &unified_memory_sycl_memory_allocator);
-  mrm->setAllocator(eMemoryResource::HostPinned, &host_pinned_sycl_memory_allocator);
-  mrm->setAllocator(eMemoryResource::Device, &device_sycl_memory_allocator);
+  _setAllocator(&unified_memory_sycl_memory_allocator);
+  _setAllocator(&host_pinned_sycl_memory_allocator);
+  _setAllocator(&device_sycl_memory_allocator);
   mrm->setCopier(&global_sycl_memory_copier);
-  global_sycl_runtime.fillDevicesAndSetDefaultQueue(init_info.isVerbose());
-  global_default_queue = global_sycl_runtime.defaultQueue();
+  global_sycl_runtime.fillDevices(init_info.isVerbose());
 }
 
 /*---------------------------------------------------------------------------*/

@@ -48,7 +48,7 @@ namespace
     Integer n = values.size();
 #ifndef ARCCORE_DEVICE_CODE
     if (n <= 0)
-      ARCANE_FATAL("Can not remove item lid={0} because list is empty", value_to_remove);
+      ARCCORE_IF_HOST_CODE(ARCANE_FATAL("Can not remove item lid={0} because list is empty", value_to_remove));
 #endif
     --n;
     if (n == 0) {
@@ -74,7 +74,7 @@ namespace
     assert(false);
 #endif
 #else
-    ARCANE_FATAL("No value to remove '{0}' found in list {1}", value_to_remove, values);
+    ARCCORE_IF_HOST_CODE(ARCANE_FATAL("No value to remove '{0}' found in list {1}", value_to_remove, values));
 #endif
   }
 

@@ -5,14 +5,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* FloatingPointExceptionSentry.cc                             (C) 2000-2023 */
+/* FloatingPointExceptionSentry.h                              (C) 2000-2026 */
 /*                                                                           */
-/* Temporary activation/deactivation of floating point exceptions            */
+/* Temporary activation/deactivation of floating-point exceptions            */
+/*---------------------------------------------------------------------------*/
+#ifndef ARCCORE_BASE_FLOATINGPOINTEXCEPTIONSENTRY_H
+#define ARCCORE_BASE_FLOATINGPOINTEXCEPTIONSENTRY_H
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-#include "arcane/utils/PlatformUtils.h"
-#include "arcane/utils/FloatingPointExceptionSentry.h"
+#include "arccore/base/ArccoreGlobal.h"
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -23,22 +25,25 @@ namespace Arcane
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-FloatingPointExceptionSentry::
-FloatingPointExceptionSentry(bool want_active)
-: m_want_active(want_active)
-, m_is_active(platform::isFloatingExceptionEnabled())
+/*!
+ * \brief Class allowing temporary activation/deactivation of exceptions
+ * of the processor.
+ *
+ * This class allows temporary modification of the state of the exceptions
+ * floating-point. The previous state is reactivated when the destructor is called.
+ */
+class ARCCORE_BASE_EXPORT FloatingPointExceptionSentry
 {
-  platform::enableFloatingException(m_want_active);
-}
+ public:
 
-/*---------------------------------------------------------------------------*/
-/*---------------------------------------------------------------------------*/
+  explicit FloatingPointExceptionSentry(bool want_active);
+  ~FloatingPointExceptionSentry();
 
-FloatingPointExceptionSentry::
-~FloatingPointExceptionSentry()
-{
-  platform::enableFloatingException(m_is_active);
-}
+ private:
+
+  bool m_want_active = false;
+  bool m_is_active = false;
+};
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -47,3 +52,5 @@ FloatingPointExceptionSentry::
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
+
+#endif
