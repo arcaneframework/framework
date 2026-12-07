@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <alien/kernels/simple_csr/SimpleCSRPrecomp.h>
 #include <alien/utils/StdTimer.h>
+#include <alien/utils/Trace.h>
 
 namespace Alien::SimpleCSRInternal
 {
@@ -231,6 +232,11 @@ class CSRStructInfo
     return m_block_row_offset[m_nrow];
   }
 
+  void invalidateUpperDiagOffset()
+  {
+    m_upper_diag_offset.resize(0) ;
+  }
+
   UniqueArray<Integer>& getUpperDiagOffset()
   {
     if (m_col_ordering != eUndef && m_upper_diag_offset.size() == 0)
@@ -421,13 +427,13 @@ class CSRStructInfo
     }
   }
 
-  void computeSubProfile(ConstArrayView<Integer> parent_lid,
+  void computeSubProfile(UniqueArray<Integer>& dist_cols,
+                         ConstArrayView<Integer> parent_lid,
+                         ConstArrayView<Integer> old2new_lid,
                          ConstArrayView<Integer> old2new_uid,
-                         Integer parent_local_offset,
                          Integer parent_nrow,
                          ConstArrayView<Integer> parent_kcol,
                          ConstArrayView<Integer> parent_cols,
-                         ConstArrayView<Integer> parent_local_row_sizes,
                          ConstArrayView<Integer> filter,
                          ConstArrayView<Integer> new_offset,
                          Integer my_rank)
@@ -436,55 +442,46 @@ class CSRStructInfo
     m_row_offset.resize(m_nrow + 1) ;
     m_row_offset[0] = 0 ;
     Integer irow = 0 ;
-    Integer icount = 0 ;
+    Integer nnz = 0 ;
     for (Integer i = 0; i < parent_nrow; ++i)
     {
       if (filter[i] == 1)
       {
-        m_row_offset[irow] = icount;
+        m_row_offset[irow] = nnz;
         Integer kstart = parent_kcol[i];
         Integer kend   = parent_kcol[i + 1];
-        Integer local_row_size = parent_local_row_sizes[i];
 
-        for (Integer k = kstart; k < kstart + local_row_size; ++k)
+        for (Integer k = kstart; k < kend; ++k)
         {
           if(filter[parent_cols[k]] == 1)
-            ++icount;
-        }
-        for (Integer k = kstart + local_row_size; k < kend; ++k)
-        {
-          if(filter[parent_cols[k]] == 1)
-            ++icount;
+            ++nnz;
         }
         ++irow;
       }
     }
-    m_row_offset[irow] = icount ;
+    m_row_offset[irow] = nnz ;
     assert(irow == m_nrow);
 
-    m_cols.resize(icount);
+    dist_cols.resize(nnz);
+    m_cols.resize(nnz);
+    //alien_info([&]{cout()<<"CXR NEW NROW = "<<m_nrow<<"NEW NNZ = "<<nnz;});
     for (Integer irow = 0; irow < m_nrow; ++irow)
     {
       Integer parent = parent_lid[irow];
       Integer kstart = parent_kcol[parent];
       Integer kend   = parent_kcol[parent + 1];
-      Integer local_row_size = parent_local_row_sizes[parent];
       Integer kcount = 0;
-      for (Integer k = kstart; k < kstart + local_row_size; ++k)
+
+      //alien_info([&]{ cout()<<"\tROW["<<irow<<","<<parent<<"]";});
+      for (Integer k = kstart; k <kend; ++k)
       {
         Integer col = parent_cols[k];
+        //alien_info([&]{ cout()<<"\t\tCOL["<<k<<","<<col<<","<<filter[col]<<"]";});
         if (filter[col] == 1)
         {
           m_cols[m_row_offset[irow] + kcount] = old2new_uid[col];
-          ++kcount;
-        }
-      }
-      for (Integer k = kstart + local_row_size; k < kend; ++k)
-      {
-        Integer col = parent_cols[k];
-        if (filter[col] == 1)
-        {
-          m_cols[m_row_offset[irow] + kcount] = old2new_uid[col];
+          dist_cols[m_row_offset[irow] + kcount] = old2new_lid[col];
+          //alien_info([&]{ cout()<<"\t\t\tNEW COL["<<kcount<<"] : uid="<<old2new_uid[col]<<", lid="<< old2new_lid[col];});
           ++kcount;
         }
       }

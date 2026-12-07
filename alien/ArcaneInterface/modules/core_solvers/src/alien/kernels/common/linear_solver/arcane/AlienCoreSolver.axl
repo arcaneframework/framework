@@ -117,6 +117,22 @@
            <description>FILU0 tolerance</description>
          </simple>
 
+         <simple name="ilu0-shift-factor" type="real" default="0.">
+           <description>FILU0 tolerance</description>
+         </simple>
+
+         <simple name="ilu0-bjacobi" type="bool" default="true">
+           <description>ILU0 block jacobi</description>
+         </simple>
+
+         <simple name="ilu0-check-diag" type="bool" default="false">
+           <description>ILU0 check diag values</description>
+         </simple>
+
+         <simple name="ilu0-raise-null-pivot-exception" type="bool" default="true">
+           <description>ILU0 raise null pivot exception</description>
+         </simple>
+
          <service-instance name="amg-solver" type="Alien::ILinearSolver" minOccurs="0" maxOccurs="1">
             <description>AMG linear solver instance</description>
          </service-instance>

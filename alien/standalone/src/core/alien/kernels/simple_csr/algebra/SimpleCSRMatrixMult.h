@@ -42,14 +42,19 @@ class SimpleCSRMatrixMultT
   void addLMult(Real alpha, const VectorType& x, VectorType& y) const;
   void addUMult(Real alpha, const VectorType& x, VectorType& y) const;
 
+  void lowerRecv(const VectorType& x, VectorType& y) const;
+  void upperSend(const VectorType& x, VectorType& y) const;
   void lowerUpperSynchronize(const VectorType& x, VectorType& y) const;
+
+  void upperRecv(const VectorType& x, VectorType& y) const;
+  void lowerSend(const VectorType& x, VectorType& y) const;
   void upperLowerSynchronize(const VectorType& x, VectorType& y) const;
 
   void endDistAddLMult(Real alpha, const VectorType& x, VectorType& y) const
   {
     _endDistAddLMult(alpha, x, y);
   }
-  
+
   void endDistAddUMult(Real alpha, const VectorType& x, VectorType& y) const
   {
     _endDistAddUMult(alpha, x, y);

@@ -406,17 +406,33 @@ class SimpleCSRMatrix : public IMatrixImpl
       parent_lids.resize(m_local_size+m_ghost_size) ;
       UniqueArray<Integer> old2new_uid(matrix.m_local_size + matrix.m_ghost_size);
       old2new_uid.fill(-1) ;
+      UniqueArray<Integer> old2new_lid(matrix.m_local_size + matrix.m_ghost_size);
+      old2new_lid.fill(-1) ;
       Integer irow = 0 ;
       for (Integer i = 0; i < matrix.m_local_size; ++i)
       {
         if (all_filter[i] == 1)
         {
           parent_lids[irow] = i ;
+          old2new_lid[i] = irow ;
           old2new_uid[i] = m_local_offset + irow ;
           ++irow;
         }
       }
       assert(irow==m_local_size) ;
+
+#ifdef PRINT_DEBUG_INFO
+      alien_info(
+           [&]
+           {
+              cout()<<"CXR NEW UIDS : ";
+              cout()<<" NEW OFFSET "<<m_local_offset;
+              for(int i=0;i<matrix.m_local_size + matrix.m_ghost_size;++i)
+              {
+                 cout()<<"NEW LID["<<i<<"] "<<old2new_lid[i]<<" NEW UID "<<old2new_uid[i];
+              }
+           });
+#endif
       {
         using SendRecvOp = SimpleCSRInternal::SendRecvOp<Integer> ;
         auto op = SendRecvOp( old2new_uid.unguardedBasePointer(),
@@ -441,14 +457,45 @@ class SimpleCSRMatrix : public IMatrixImpl
       }
       assert(irow==m_local_size+m_ghost_size) ;
 
-      m_matrix.computeSubMatrix(parent_lids,
+#ifdef PRINT_DEBUG_INFO
+      alien_info(
+           [&]
+           {
+              cout()<<"CXR NEW UIDS : OFFSET "<<m_local_offset;
+              for(int i=matrix.m_local_size;i<matrix.m_local_size + matrix.m_ghost_size;++i)
+              {
+                 cout()<<"GHOST NEW LID["<<i<<"] "<<old2new_lid[i]<<" NEW UID "<<old2new_uid[i];
+              }
+           });
+#endif
+      m_matrix_dist_info.copy(matrix.m_matrix_dist_info,
+                              m_local_size,
+                              m_ghost_size,
+                              matrix.getCSRProfile().getRowOffset(),
+                              all_filter,
+                              parent_lids,
+                              old2new_uid,
+                              old2new_lid);
+
+#ifdef PRINT_DEBUG_INFO
+      alien_info(
+           [&]
+           {
+              cout()<<"CXR NEW UIDS : OFFSET "<<m_local_offset;
+              for(int i=matrix.m_local_size;i<matrix.m_local_size + matrix.m_ghost_size;++i)
+              {
+                 cout()<<"GHOST NEW LID["<<i<<"] "<<old2new_lid[i]<<" NEW UID "<<old2new_uid[i];
+              }
+           });
+#endif
+      m_matrix.computeSubMatrix(m_matrix_dist_info.m_cols,
+                                parent_lids,
+                                old2new_lid,
                                 old2new_uid,
-                                matrix.m_local_offset,
                                 matrix.m_local_size,
                                 matrix.m_matrix.m_values,
                                 matrix.getCSRProfile().getRowOffset(),
                                 matrix.m_matrix_dist_info.m_cols,
-                                matrix.m_matrix_dist_info.m_local_row_size,
                                 all_filter,
                                 new_offset,
                                 m_myrank);
@@ -469,6 +516,7 @@ class SimpleCSRMatrix : public IMatrixImpl
         }
       }
       assert(irow==m_local_size) ;
+
       m_matrix.computeSubMatrix(parent_lids,
                                 old2new_uid,
                                 matrix.m_local_size,
@@ -480,8 +528,6 @@ class SimpleCSRMatrix : public IMatrixImpl
                                 new_offset,
                                 m_myrank);
     }
-
-    m_matrix_dist_info.compute(m_nproc,new_offset,m_myrank,m_parallel_mng,*m_matrix.m_profile);
   }
 
   void copyProfile(SimpleCSRMatrix const& matrix)

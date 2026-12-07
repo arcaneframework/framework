@@ -17,8 +17,6 @@
 #include <hip_runtime.h>
 #endif
 
-/*---------------------------------------------------------------------------*/
-/*---------------------------------------------------------------------------*/
 #include <type_traits>
 #include <vector>
 #include <numeric>
@@ -243,9 +241,10 @@ bool
 MatrixInternal::setMatrixValues(const int nrow, const IndexType* rows, const int* ncols,
     const IndexType* cols, const Arccore::Real* values)
 {
+//#define PRINT_DEBUG_INFO
 #ifdef PRINT_DEBUG_INFO
   alien_info([&] {
-  cout()<<"HYPREMATRXIXINTERNAL SET MATRXI VALUES : "<<nrow<<" "<<m_memory_type;
+  cout()<<"HYPREMATRXIXINTERNAL SET MATRIX VALUES : "<<nrow<<" "<<m_memory_type;
   });
 
   if(m_memory_type==BackEnd::Memory::Host)
@@ -257,7 +256,7 @@ MatrixInternal::setMatrixValues(const int nrow, const IndexType* rows, const int
     for(int i=0;i<nrow;++i)
     {
       int row_size = ncols[i];
-      cout()<<"MAT["<<i<<","<<row_size<<"]:";
+      cout()<<"MAT["<<rows[i]<<","<<row_size<<"]:";
       for(int k=0;k<row_size;++k)
       {
         cout()<<'\t'<<cols[offset+k]<<" "<<values[offset+k]<<" ";
@@ -268,11 +267,16 @@ MatrixInternal::setMatrixValues(const int nrow, const IndexType* rows, const int
   }
   else
   {
+    std::vector<int> h_rows(nrow) ;
+    cudaMemcpy(h_rows.data(), rows, nrow * sizeof(int), cudaMemcpyDeviceToHost);
+
     std::vector<int> row_size(nrow) ;
     cudaMemcpy(row_size.data(), ncols, nrow * sizeof(int), cudaMemcpyDeviceToHost);
     int nnz = std::accumulate(row_size.begin(),row_size.end(),0);
+
     std::vector<ValueType> val(nnz) ;
     cudaMemcpy(val.data(), values, nnz * sizeof(ValueType), cudaMemcpyDeviceToHost);
+
     std::vector<int> h_cols(nnz) ;
     cudaMemcpy(h_cols.data(), cols, nnz * sizeof(int), cudaMemcpyDeviceToHost);
 
@@ -281,7 +285,7 @@ MatrixInternal::setMatrixValues(const int nrow, const IndexType* rows, const int
     int offset = 0 ;
     for(int i=0;i<nrow;++i)
     {
-      cout()<<"MAT["<<i<<","<<row_size[i]<<"]:";
+      cout()<<"MAT["<<h_rows[i]<<","<<row_size[i]<<"]:";
       for(int k=0;k<row_size[i];++k)
       {
         cout()<<'\t'<<h_cols[offset+k]<<" "<<val[offset+k]<<" ";
@@ -291,6 +295,7 @@ MatrixInternal::setMatrixValues(const int nrow, const IndexType* rows, const int
     });
   }
 #endif
+//#undef PRINT_DEBUG_INFO
 
     if constexpr (std::is_same_v<Arccore::Integer, HYPRE_Int>) {
       HYPRE_Int const* hypre_ncols = reinterpret_cast<HYPRE_Int const*>(ncols);

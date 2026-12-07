@@ -263,7 +263,9 @@ configure_file(AlienBench-aliensolver-cheb-2P.arc ${CMAKE_BINARY_DIR}/${ALIEN_AR
 configure_file(AlienBench-aliensolver-cheb-bs2.arc ${CMAKE_BINARY_DIR}/${ALIEN_ARCANE_INTERFACE_DIR}/test/AlienBench/AlienBench-aliensolver-cheb-bs2.arc COPYONLY)
 configure_file(AlienBench-aliensolver-amg.arc ${CMAKE_BINARY_DIR}/${ALIEN_ARCANE_INTERFACE_DIR}/test/AlienBench/AlienBench-aliensolver-amg.arc COPYONLY)
 configure_file(AlienBench-aliensolver-cxramg-bs2.arc ${CMAKE_BINARY_DIR}/${ALIEN_ARCANE_INTERFACE_DIR}/test/AlienBench/AlienBench-aliensolver-cxramg-bs2.arc COPYONLY)
-
+configure_file(AlienBench-aliensolver-cxramg-bs2-2P.arc ${CMAKE_BINARY_DIR}/${ALIEN_ARCANE_INTERFACE_DIR}/test/AlienBench/AlienBench-aliensolver-cxramg-bs2-2P.arc COPYONLY)
+configure_file(AlienBench-aliensolver-cxramg-vbs2.arc ${CMAKE_BINARY_DIR}/${ALIEN_ARCANE_INTERFACE_DIR}/test/AlienBench/AlienBench-aliensolver-cxramg-vbs2.arc COPYONLY)
+configure_file(AlienBench-aliensolver-cxramg-vbs2-2P.arc ${CMAKE_BINARY_DIR}/${ALIEN_ARCANE_INTERFACE_DIR}/test/AlienBench/AlienBench-aliensolver-cxramg-vbs2-2P.arc COPYONLY)
 list(APPEND ALIEN_EXAMPLE_FILES
             AlienBench.config
             AlienBench-aliensolver.arc
@@ -275,7 +277,10 @@ list(APPEND ALIEN_EXAMPLE_FILES
             AlienBench-aliensolver-cheb-2P.arc
             AlienBench-aliensolver-cheb-bs2.arc
             AlienBench-aliensolver-amg.arc
-            AlienBench-aliensolver-cxramg.arc
+            AlienBench-aliensolver-cxramg-bs2.arc
+            AlienBench-aliensolver-cxramg-bs2-2P.arc
+            AlienBench-aliensolver-cxramg-vbs2.arc
+            AlienBench-aliensolver-cxramg-vbs2-2P.arc
             )
 
 if (TARGET petsc)
@@ -492,11 +497,38 @@ alien_test(
 
 if(TARGET eigen3)
 alien_test(
-            BENCH bench.aliensolver-cxramg
+            BENCH bench.aliensolver-cxramg-bs2
             NAME seq
             PROCS 1
             COMMAND alien_bench.exe
             OPTIONS AlienBench-aliensolver-cxramg-bs2.arc
+            UNIQUE_OUTPUT_DIR
+            WORKING_DIRECTORY ${ALIEN_ARCANE_INTERFACE_DIR}/test/AlienBench)
+
+    #alien_test(
+    #         BENCH bench.aliensolver-cxramg-bs2
+    #        NAME parallel
+    #        PROCS 2
+    #        COMMAND alien_bench.exe
+    #        OPTIONS AlienBench-aliensolver-cxramg-bs2-2P.arc
+    #        UNIQUE_OUTPUT_DIR
+    #        WORKING_DIRECTORY ${ALIEN_ARCANE_INTERFACE_DIR}/test/AlienBench)
+
+alien_test(
+            BENCH bench.aliensolver-cxramg-vbs2
+            NAME seq
+            PROCS 1
+            COMMAND alien_bench.exe
+            OPTIONS AlienBench-aliensolver-cxramg-vbs2.arc
+            UNIQUE_OUTPUT_DIR
+            WORKING_DIRECTORY ${ALIEN_ARCANE_INTERFACE_DIR}/test/AlienBench)
+
+alien_test(
+            BENCH bench.aliensolver-cxramg-vbs2
+            NAME parallel
+            PROCS 2
+            COMMAND alien_bench.exe
+            OPTIONS AlienBench-aliensolver-cxramg-vbs2-2P.arc
             UNIQUE_OUTPUT_DIR
             WORKING_DIRECTORY ${ALIEN_ARCANE_INTERFACE_DIR}/test/AlienBench)
 endif()
