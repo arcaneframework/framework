@@ -615,6 +615,7 @@ namespace Common
                                           UniqueArray<Integer>& cols, UniqueArray<Real>& values)
   {
     SimpleCSRInternal::CSRStructInfo& profile = m_matrix_impl->internal()->getCSRProfile();
+    profile.invalidateUpperDiagOffset() ;
     profile.getRowOffset().copy(row_starts);
     m_row_starts = profile.getRowOffset();
     profile.getCols() = cols;

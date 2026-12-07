@@ -232,6 +232,11 @@ class CSRStructInfo
     return m_block_row_offset[m_nrow];
   }
 
+  void invalidateUpperDiagOffset()
+  {
+    m_upper_diag_offset.resize(0) ;
+  }
+
   UniqueArray<Integer>& getUpperDiagOffset()
   {
     if (m_col_ordering != eUndef && m_upper_diag_offset.size() == 0)

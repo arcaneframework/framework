@@ -26,6 +26,7 @@
 #endif
 #endif
 #include <alien/handlers/scalar/CSRModifierViewT.h>
+#include <alien/utils/ExceptionUtils.h>
 
 namespace Alien
 {
@@ -232,6 +233,10 @@ class LUFactorisationAlgo
   {
     if (param.compare("bjacobi") == 0)
       m_bjacobi = value;
+    else if (param.compare("check-diag") == 0)
+      m_check_diag = value;
+    else if (param.compare("raise-null-pivot-exception") == 0)
+      m_raise_exception = value;
   }
 
   void setParameter(std::string param, ValueType value)
@@ -292,11 +297,36 @@ class LUFactorisationAlgo
     auto cols   = modifier.cols() ;
     auto values = modifier.data() ;
     // clang-format on
-    if(m_shift_factor!=0.)
+
+    if(m_check_diag || m_shift_factor!=0.)
     {
       for (std::size_t irow = 0; irow < nrows; ++irow)
       {
-        values[dcol[irow]] += m_shift_factor ;
+        assert(cols[dcol[irow]]==irow);
+        if(m_check_diag && std::abs(values[dcol[irow]]) < 1.e-12)
+        {
+          if(cols[dcol[irow]]!=irow)
+          {
+            alien_fatal([&]{
+              cout()<<"LU FACTORIZATION PROBLEM WITH MATRIX DIAGOFFSET IROW="<<irow;
+              cout()<<"ROW VALUES :";
+              for(int k=kcol[irow];k<kcol[irow+1];++k)
+              {
+                cout()<<"\t("<<cols[k]<<","<<values[k]<<")";
+              }
+            });
+          }
+          alien_info([&]{
+            cout()<<"NULL DIAG VALUE : irow="<<irow;
+            cout()<<"ROW VALUES :";
+            for(int k=kcol[irow];k<kcol[irow+1];++k)
+            {
+              cout()<<"\t("<<cols[k]<<","<<values[k]<<")";
+            }
+          });
+        }
+        if(m_shift_factor > 0.)
+          values[dcol[irow]] += m_shift_factor ;
       }
     }
     if (m_is_parallel)
@@ -304,6 +334,16 @@ class LUFactorisationAlgo
       auto& local_row_size = matrix.getDistStructInfo().m_local_row_size;
       if (m_bjacobi)
       {
+        if(values[dcol[0]]==0)
+        {
+          if(m_raise_exception)
+            throw Alien::Exception::NumericException("LU factorisation null pivot",__LINE__) ;
+          else
+          {
+            alien_warning([&]{ cout() << "LU factorisation null pivot at row " << 0; });
+            values[dcol[0]] = 1.;
+          }
+        }
         for (std::size_t irow = 1; irow < nrows; ++irow) // i=1->nrow
         {
           for (int k = kcol[irow]; k < dcol[irow]; ++k) // k=1 ->i-1
@@ -324,6 +364,13 @@ class LUFactorisationAlgo
             for (int l = kcol[krow]; l < kcol[krow] + local_row_size[krow]; ++l)
               m_work[cols[l]] = -1;
           }
+          if(values[dcol[irow]]==0)
+          {
+            if(m_raise_exception)
+              throw Alien::Exception::NumericException("LU factorisation null pivot",__LINE__) ;
+            alien_warning([&]{ cout() << "LU factorisation null pivot at row " << irow; });
+            values[dcol[irow]] = 1.;
+          }
         }
       }
       else
@@ -331,6 +378,13 @@ class LUFactorisationAlgo
         typename LUSendRecvTraits<TagType>::matrix_op_type op(matrix, m_distribution, m_work);
         op.recvLowerNeighbLUData(values);
         int first_upper_ghost_index = matrix.getDistStructInfo().m_first_upper_ghost_index;
+        if(values[dcol[0]]==0)
+        {
+          if(m_raise_exception)
+            throw Alien::Exception::NumericException("LU factorisation null pivot",__LINE__) ;
+          alien_warning([&]{ cout() << "LU factorisation null pivot at row " << 0; });
+          values[dcol[0]] = 1.;
+        }
         for (std::size_t irow = 1; irow < nrows; ++irow) // i=1->nrow
         {
           for (int k = kcol[irow]; k < dcol[irow]; ++k) // k=1 ->i-1
@@ -359,12 +413,29 @@ class LUFactorisationAlgo
             for (int l = kcol[krow]; l < kcol[krow + 1]; ++l)
               m_work[cols[l]] = -1;
           }
+          if(values[dcol[irow]]==0)
+          {
+            if(m_raise_exception)
+              throw Alien::Exception::NumericException("LU factorisation null pivot",__LINE__) ;
+            alien_warning([&]{ cout() << "LU factorisation null pivot at row " << irow; });
+            values[dcol[irow]] = 1.;
+          }
         }
         op.sendUpperNeighbLUData(values);
       }
     }
     else
     {
+      if(values[dcol[0]]==0)
+      {
+        if(m_raise_exception)
+          throw Alien::Exception::NumericException("LU factorisation null pivot",__LINE__) ;
+        else
+        {
+          alien_warning([&]{ cout() << "LU factorisation null pivot at row " << 0; });
+          values[dcol[0]] = 1.;
+        }
+      }
       for (std::size_t irow = 1; irow < nrows; ++irow) // i=1->nrow
       {
         for (int k = kcol[irow]; k < dcol[irow]; ++k) // k=1 ->i-1
@@ -384,6 +455,13 @@ class LUFactorisationAlgo
           }
           for (int l = kcol[krow]; l < kcol[krow + 1]; ++l)
             m_work[cols[l]] = -1;
+        }
+        if(values[dcol[irow]]==0)
+        {
+          if(m_raise_exception)
+            throw Alien::Exception::NumericException("LU factorisation null pivot",__LINE__) ;
+          alien_warning([&]{ cout() << "LU factorisation null pivot at row " << irow; });
+          values[dcol[irow]] = 1.;
         }
       }
     }
@@ -976,6 +1054,8 @@ class LUFactorisationAlgo
   std::size_t                   m_alloc_size                  = 0 ;
   bool                          m_is_parallel                 = false ;
   bool                          m_bjacobi                     = false ;
+  bool                          m_raise_exception             = false ;
+  bool                          m_check_diag                  = false ;
   ValueType                     m_shift_factor                = 0. ;
 
   std::vector<int>                    m_send_lu_ibuffer ;
