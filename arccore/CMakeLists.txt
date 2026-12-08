@@ -120,7 +120,7 @@ endif()
 set(ARCCORE_CXX_COMPILER_IS_GNU_OR_CLANG_BASED ${ARCCORE_CXX_COMPILER_IS_GNU_OR_CLANG_BASED} CACHE BOOL "Is GNU/GCC Compatible compiler" FORCE)
 
 # ----------------------------------------------------------------------------
-# Il faut au moins GCC 11 ou Clang 15 pour le support du C++20 dans Arccore/Arcane
+# Il faut au moins GCC 11 ou Clang 16 pour le support du C++20 dans Arccore/Arcane
 if(CMAKE_CXX_COMPILER_ID STREQUAL GNU)
   if (CMAKE_CXX_COMPILER_VERSION VERSION_LESS 11)
     message(FATAL_ERROR "Your version of GNU Compiler (${CMAKE_CXX_COMPILER_VERSION}) is too old for C++20. Version 11+ is required")
