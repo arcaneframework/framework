@@ -123,7 +123,7 @@ message(STATUS "CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
 
 if (DEFINED CMAKE_BUILD_TYPE)
   string(TOLOWER "${CMAKE_BUILD_TYPE}" LOWER_CMAKE_BUILD_TYPE)
-  set (VALID_BUILD_TYPE_LIST "release;relwithdebinfo;debug;minsizerelease")
+  set (VALID_BUILD_TYPE_LIST "release;relwithdebinfo;debug;minsizerel")
   if(NOT (LOWER_CMAKE_BUILD_TYPE IN_LIST VALID_BUILD_TYPE_LIST))
     message(FATAL_ERROR "Invalid value '${CMAKE_BUILD_TYPE}' for CMAKE_BUILD_TYPE."
       " Case insensitive valid values are '${VALID_BUILD_TYPE_LIST}'")
