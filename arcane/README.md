@@ -105,7 +105,7 @@ valeurs supportées:
 
 ##### Compilation CUDA
 
-Il est nécessaire d'avoir au moins la version 12 de
+Il est nécessaire d'avoir au moins la version 12.4 de
 [CUDA](https://developer.nvidia.com/cuda-downloads).
 
 Si on souhaite compiler le support CUDA, il faut ajouter l'argument
