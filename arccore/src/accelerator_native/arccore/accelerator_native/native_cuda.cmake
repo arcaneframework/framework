@@ -9,6 +9,14 @@ set(ARCCORE_SOURCES
 
 find_package(CUDAToolkit REQUIRED)
 
+# Arccore does not compile with CUDA older than 12.4, nor with Clang older
+# than 19 as CUDA compiler
+if (CUDAToolkit_VERSION VERSION_LESS 12.4)
+  message(FATAL_ERROR "Your version of CUDA (${CUDAToolkit_VERSION}) is too old. Version 12.4+ is required")
+endif ()
+if ((CMAKE_CUDA_COMPILER_ID STREQUAL "Clang") AND (CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 19))
+  message(FATAL_ERROR "Your version of Clang (${CMAKE_CUDA_COMPILER_VERSION}) is too old to compile CUDA code. Version 19+ is required")
+endif ()
 if (ARCCORE_HAS_CXX23 AND (CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 13.0))
   message(FATAL_ERROR "CUDA <=12 doesn't support C++23. Add -DARCCORE_CXX_STANDARD=20 to the configuration")
 endif ()
