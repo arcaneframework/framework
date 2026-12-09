@@ -118,9 +118,16 @@ void Neo::Mesh::_scheduleAddConnectivity(Neo::Family& source_family, Neo::ItemRa
         }
         std::vector<int> nb_connected_item_new(nb_connected_item_per_item.size(),0);
         auto item_index = 0;
+        auto dbg_lid = source_family_lids_property[std::vector<Neo::utils::Int64>{56}][0];
         for (auto const item : source_items_having_connection) {
           nb_connected_item_new[item_index] += source2target[item].size();
           nb_connected_item_new[item_index] += nb_connected_item_per_item[item_index];
+          if (item == dbg_lid && source_family.itemKind()==ItemKind::IK_Face) {
+            Neo::printer(m_rank) << "NB item for uid 56 " << nb_connected_item_new[item_index] << Neo::endline;
+            for (auto connected_item : source2target[dbg_lid]) {
+              Neo::printer(m_rank) << "Connected item to uid 56 " << connected_item << Neo::endline;
+            }
+          }
           ++item_index;
         }
         auto nb_connected_item_sum_new = std::accumulate(nb_connected_item_new.begin(),nb_connected_item_new.end(),0);
