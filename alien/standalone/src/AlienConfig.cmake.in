@@ -13,7 +13,7 @@ list(APPEND CMAKE_MODULE_PATH ${ARCCON_MODULE_PATH})
 find_dependency(Arccore)
 
 find_dependency(BLAS)
-find_dependency(Boost)
+find_dependency(Boost COMPONENTS program_options)
 
 set(ALIEN_USE_EIGEN3 @ALIEN_USE_EIGEN3@)
 set(ALIEN_USE_CUDA @ALIEN_USE_CUDA@)
