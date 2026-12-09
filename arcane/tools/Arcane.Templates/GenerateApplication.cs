@@ -210,6 +210,8 @@ configure_file({{code_name}}.config ${CMAKE_CURRENT_BINARY_DIR} COPYONLY)
       if (String.IsNullOrEmpty(output_directory_name))
         throw new ArgumentException("argument '--output-directory' is missing");
 
+      Directory.CreateDirectory(output_directory_name);
+
       Console.WriteLine("Generating in directory '{0}' skeleton for code '{1}' and module '{2}' ...",
                         output_directory_name,code_name,module_name);
 
