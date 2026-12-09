@@ -314,8 +314,9 @@ recursiveCreateDirectory(const String& dir_name)
 #else
   int ret = mkdir(dir_name_str, S_IRWXU | S_IRWXG);
 #endif
+  // Another process may have created the directory in the meantime
   if (ret == (-1))
-    return true;
+    return !isDirectoryExist(dir_name, can_create);
   return false;
 }
 
@@ -340,8 +341,10 @@ createDirectory(const String& dir_name)
 #else
   int ret = mkdir(dirname, S_IRWXU | S_IRWXG);
 #endif
+  // Another process may have created the directory in the meantime
+  bool can_create = false;
   if (ret == (-1))
-    return true;
+    return !isDirectoryExist(dir_name, can_create);
   return false;
 }
 
