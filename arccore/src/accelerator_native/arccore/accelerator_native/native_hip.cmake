@@ -8,12 +8,23 @@ set(ARCCORE_SOURCES
 )
 
 find_package(Hip REQUIRED)
+# hipCUB, used by the generic algorithms, may be installed apart from HIP
+find_package(hipcub CONFIG REQUIRED)
 
 # Create an interface target to propagate the compilation options
 # common for HIP compilation
 
 add_library(arccore_hip_compile_flags INTERFACE)
 add_library(arccore_hip_build_compile_flags INTERFACE)
+# Only the include directories of hipCUB and of rocPRIM (its back-end on AMD
+# GPUs) are used: 'hip::hipcub' also brings 'hip::device', whose options
+# ('-x hip', '--hip-link') are not valid for the C++ compiler.
+foreach(_target hip::hipcub roc::rocprim)
+  if (TARGET ${_target})
+    get_target_property(_include_dirs ${_target} INTERFACE_INCLUDE_DIRECTORIES)
+    target_include_directories(arccore_hip_compile_flags SYSTEM INTERFACE ${_include_dirs})
+  endif()
+endforeach()
 if (CMAKE_HIP_PLATFORM STREQUAL "nvidia")
   # HIP on NVIDIA GPUs: the HIP headers call CUDA. The 'hip::host' target
   # only gives the include directory of HIP in that case.
