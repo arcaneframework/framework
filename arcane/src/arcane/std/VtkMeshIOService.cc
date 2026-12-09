@@ -1100,12 +1100,16 @@ _readCellsUnstructuredGrid(IMesh* mesh, VtkFile& vtk_file,
                    nb_cell_type, nb_cell);
     }
   }
-
+  bool is_need_poly = false;
   for (Integer i = 0; i < nb_cell; ++i) {
     Integer vtk_ct = vtk_file.getInt();
     Int16 it = vtkToArcaneCellType(vtk_ct, cells_nb_node[i]);
+    if (it == ITI_GenericPolygon || it == ITI_GenericPolyhedron)
+      is_need_poly = true;
     cells_type[i] = ItemTypeId{ it };
   }
+  if (is_need_poly)
+    mesh->itemTypeMng()->buildPolygonTypes();
   _readMetadata(mesh, vtk_file);
 }
 
@@ -1282,6 +1286,7 @@ _readUnstructuredGrid(IPrimaryMesh* mesh, VtkFile& vtk_file, bool use_internal_p
           ++nb_cell_by_dimension[cell_dim];
 
         auto cell_nodes = cells_connectivity.subView(connectivity_index, current_cell_nb_node);
+        info() << "ADD_CELL uid=" << cell_unique_id << " type=" << cells_type[i] << " nodes=" << cell_nodes;
         mesh_build_info.addCell(cells_type[i], cell_unique_id, cell_nodes);
         connectivity_index += current_cell_nb_node;
       }
@@ -1977,10 +1982,8 @@ _writeMeshToFile(IMesh* mesh, const String& file_name, eItemKind cell_kind)
       int type = VTK_BAD_ARCANE_TYPE;
       if (iti->isPolyhedron())
         type = VTK_POLYHEDRON;
-      else if (iti->isPolygon())
-        type = VTK_POLYGON;
       else
-        type = arcaneToVtkCellType(iti);
+        type = arcaneToVtkCellType(iti->itemTypeId(), iitem->nbNode());
       ofile << type << '\n';
     }
   }

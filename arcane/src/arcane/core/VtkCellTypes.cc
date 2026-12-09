@@ -27,7 +27,7 @@ namespace Arcane
 
 namespace VtkUtils
 {
-  unsigned char arcaneToVtkCellTypeNoThrow(Int16 arcane_type);
+  unsigned char arcaneToVtkCellTypeNoThrow(Int16 arcane_type, Int32 nb_node);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -62,7 +62,8 @@ vtkToArcaneCellType(int vtk_type, Int32 nb_node)
       return IT_Heptagon7;
     if (nb_node == 8)
       return IT_Octogon8;
-    ARCANE_THROW(IOException, "Unsupported VtkCellType VTK_POLYGON with nb_node={0}", nb_node);
+    //ARCANE_THROW(IOException, "Unsupported VtkCellType VTK_POLYGON with nb_node={0}", nb_node);
+    return IT_GenericPolygon;
   case VTK_TETRA:
     return IT_Tetraedron4;
   case VTK_QUADRATIC_TETRA:
@@ -95,7 +96,7 @@ vtkToArcaneCellType(int vtk_type, Int32 nb_node)
 /*---------------------------------------------------------------------------*/
 
 unsigned char VtkUtils::
-arcaneToVtkCellTypeNoThrow(Int16 arcane_type)
+arcaneToVtkCellTypeNoThrow(Int16 arcane_type, Int32 nb_node)
 {
   switch (arcane_type) {
   case IT_NullType:
@@ -131,6 +132,14 @@ arcaneToVtkCellTypeNoThrow(Int16 arcane_type)
   case IT_Heptagon7:
   case IT_Octogon8:
     return VTK_POLYGON;
+  case IT_GenericPolygon:
+    // It seems polygon in VTK is supported for Triangle and Quad
+    // and we should explicitly use them.
+    if (nb_node == 3)
+      return VTK_TRIANGLE;
+    if (nb_node == 4)
+      return VTK_QUAD;
+    return VTK_POLYGON;
   case IT_Tetraedron4:
     return VTK_TETRA;
   case IT_Tetraedron10:
@@ -162,9 +171,9 @@ arcaneToVtkCellTypeNoThrow(Int16 arcane_type)
 /*---------------------------------------------------------------------------*/
 
 unsigned char VtkUtils::
-arcaneToVtkCellType(Int16 arcane_type)
+arcaneToVtkCellType(Int16 arcane_type, Int32 nb_node)
 {
-  unsigned char t = arcaneToVtkCellTypeNoThrow(arcane_type);
+  unsigned char t = arcaneToVtkCellTypeNoThrow(arcane_type, nb_node);
   if (t == VTK_BAD_ARCANE_TYPE)
     ARCANE_FATAL("Unsupported item type for VtkWriter arcane_type={0}", arcane_type);
   return t;
@@ -176,7 +185,7 @@ arcaneToVtkCellType(Int16 arcane_type)
 unsigned char VtkUtils::
 arcaneToVtkCellType(const ItemTypeInfo* arcane_type)
 {
-  unsigned char t = arcaneToVtkCellTypeNoThrow(arcane_type->typeId());
+  unsigned char t = arcaneToVtkCellTypeNoThrow(arcane_type->typeId(), arcane_type->nbLocalNode());
   if (t == VTK_BAD_ARCANE_TYPE)
     ARCANE_FATAL("Unsupported item type for VtkWriter arcane_type={0}", arcane_type->typeName());
   return t;

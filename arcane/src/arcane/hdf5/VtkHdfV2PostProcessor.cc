@@ -556,7 +556,7 @@ beginWrite(const VariableCollection& vars)
       const bool is_polyhedron = cell.typeInfo()->isPolyhedron() || (mesh_is_polyhedral && cell.nbFace() > 0);
       unsigned char vtk_type = VtkUtils::VTK_POLYHEDRON;
       if (!is_polyhedron)
-        vtk_type = VtkUtils::arcaneToVtkCellType(cell.type());
+        vtk_type = VtkUtils::arcaneToVtkCellType(cell.type(), cell.nbNode());
       cells_type[index] = vtk_type;
       for (NodeLocalId node : cell.nodeIds()) {
         cells_connectivity[connected_node_index] = node;

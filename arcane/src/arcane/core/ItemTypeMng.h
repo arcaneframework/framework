@@ -212,6 +212,9 @@ class ARCANE_CORE_EXPORT ItemTypeMng
   //! Array containing type data.
   UniqueArray<Integer> m_ids_buffer;
 
+  //! Array containing type data.
+  UniqueArray<ItemTypeInfo*> m_polygon_types_for_cells;
+
   //! Indicates if the types managing polygons have already been built.
   bool m_has_polygon_type = false;
 
@@ -227,6 +230,7 @@ class ARCANE_CORE_EXPORT ItemTypeMng
   void _fillTemporaryTypeForPolyhedron(ItemTypeInfoBuilder* type, Array<Int32>* ids_buffer, Int16 nb_node,
                                        ConstArrayView<Int16> faces_nb_nodes,
                                        ConstArrayView<Int16> faces_nodes);
+  ItemTypeInfo* _getPolygonTypeInfoForCell(Int16 nb_node) const;
 };
 
 /*---------------------------------------------------------------------------*/

@@ -394,6 +394,8 @@ ItemInternal* OneMeshItemAdder::
 addOneCell(ItemTypeId type_id, Int64 cell_uid, Int32 owner,
            ConstArrayView<Int64> nodes_uid, bool allow_build_face)
 {
+  if (type_id == ITI_GenericPolygon)
+    return _addOnePolygon(cell_uid, nodes_uid, owner, allow_build_face);
   if (type_id == ITI_GenericPolyhedron)
     return _addOnePolyhedron(cell_uid, nodes_uid, owner, allow_build_face);
   CellInfoProxy cell_info_proxy(type_id, m_item_type_mng->typeFromId(type_id), cell_uid, owner, nodes_uid, allow_build_face);
@@ -645,9 +647,20 @@ _addOneCell(const CellInfo& cell_info)
   ItemTypeInfo* cell_type_info = cell_info.typeInfo();
   ItemTypeId cell_type_id = cell_type_info->itemTypeId();
   const bool is_verbose = false;
-  if (is_verbose)
-    info() << "AddNewCell type_id=" << cell_type_id << " nb_node=" << cell_info.nbNode()
+  if (is_verbose) {
+    info() << "AddNewCell uid=" << cell_info.uniqueId() << " type_id=" << cell_type_id << " nb_node=" << cell_info.nbNode()
            << " type=" << cell_type_info->typeName();
+  }
+  if (is_check) {
+    if (cell_type_id == ITI_GenericPolygon) {
+      Int32 nb_node = cell_info.nbNode();
+      Int32 nb_face = cell_info.nbFace();
+      if (nb_node != cell_type_info->nbLocalNode())
+        ARCANE_FATAL("Bad polygon info n={0} type_nb_node={1}", nb_node, cell_type_info->nbLocalNode());
+      if (nb_face != cell_type_info->nbLocalFace())
+        ARCANE_FATAL("Bad polygon info n={0} type_nb_node={1}", nb_face, cell_type_info->nbLocalFace());
+    }
+  }
   // Checks if the cell already exists (in which case nothing is done).
   Cell inew_cell;
   {
@@ -900,6 +913,33 @@ _addOnePolyhedron(Int64 cell_uid, ConstArrayView<Int64> connectivity_infos, Int3
   api->fillTemporaryTypeForPolyhedron(&cell_type_info, &type_ids_buffer, nodes_of_cell.size(),
                                       arcane_faces_nb_node, arcane_faces_nodes);
   CellInfoProxy cell_info_proxy(ITI_GenericPolyhedron, &cell_type_info, cell_uid, owner, nodes_of_cell, allow_build_face);
+  return _addOneCell(cell_info_proxy);
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+/*!
+ * \brief Add one polygon.
+ *
+ * At the moment polygons are only linear items (of order 1).
+ */
+ItemInternal* OneMeshItemAdder::
+_addOnePolygon(Int64 cell_uid, ConstArrayView<Int64> connectivity_infos, Int32 owner, bool allow_build_face)
+{
+  const bool is_verbose = false;
+  Int32 connectivity_size = connectivity_infos.size();
+  if (connectivity_size <= 0)
+    ARCANE_FATAL("Bad value '{0}' for connectivity size", connectivity_size);
+  Int32 nb_node = connectivity_size - 1;
+
+  if (is_verbose)
+    info() << "AddNewPolygonCell nb_node=" << nb_node << " c=" << connectivity_infos;
+
+  ItemTypeMngInternal* api = m_item_type_mng->_internalApi();
+  SmallArray<Int32> type_ids_buffer;
+  ItemTypeInfo* cell_type_info = api->getPolygonTypeInfoForCell(nb_node);
+  ConstArrayView<Int64> true_connectivity_infos = connectivity_infos.subConstView(1, nb_node);
+  CellInfoProxy cell_info_proxy(ITI_GenericPolygon, cell_type_info, cell_uid, owner, true_connectivity_infos, allow_build_face);
   return _addOneCell(cell_info_proxy);
 }
 

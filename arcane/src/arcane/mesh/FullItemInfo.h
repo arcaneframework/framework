@@ -30,7 +30,6 @@ namespace Arcane::mesh
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
-
 /*!
  * \brief Info to create/serialize a cell knowing the uniqueId() and owner()
  * of all these sub-entities (cells, edges, and faces).
@@ -72,8 +71,8 @@ class FullCellInfo
   Int32 faceOwner(Integer index) const { return CheckedConvert::toInt32(m_infos[m_first_face + (index * 2) + 1]); }
   Int64 edgeUniqueId(Integer index) const { return m_infos[m_first_edge + (index * 2)]; }
   Int32 edgeOwner(Integer index) const { return CheckedConvert::toInt32(m_infos[m_first_edge + (index * 2) + 1]); }
-  Int64 nodeUniqueId(Integer index) const { return m_infos[3 + (index * 2)]; }
-  Int32 nodeOwner(Integer index) const { return CheckedConvert::toInt32(m_infos[3 + (index * 2) + 1]); }
+  Int64 nodeUniqueId(Integer index) const { return m_infos[m_first_node + (index * 2)]; }
+  Int32 nodeOwner(Integer index) const { return CheckedConvert::toInt32(m_infos[m_first_node + (index * 2) + 1]); }
   Integer memoryUsed() const { return m_memory_used; }
   bool hasParentNode() const { return (m_parent_info & PI_Node); }
   Int64 parentNodeUniqueId(Integer index) const { return m_infos[m_first_parent_node + index]; }
@@ -130,6 +129,7 @@ class FullCellInfo
 
  public:
 
+  Integer m_first_node = 0;
   Integer m_first_edge;
   Integer m_first_face;
   Integer m_memory_used;

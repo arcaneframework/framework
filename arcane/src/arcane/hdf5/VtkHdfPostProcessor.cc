@@ -268,7 +268,7 @@ beginWrite(const VariableCollection& vars)
         ghost_type = VtkUtils::CellGhostTypes::DUPLICATECELL;
       cells_ghost_type[index] = ghost_type;
 
-      unsigned char vtk_type = VtkUtils::arcaneToVtkCellType(cell.type());
+      unsigned char vtk_type = VtkUtils::arcaneToVtkCellType(cell.type(), cell.nbNode());
       cells_type[index] = vtk_type;
       for (NodeLocalId node : cell.nodeIds()) {
         cells_connectivity[connected_node_index] = node;
