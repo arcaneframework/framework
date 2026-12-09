@@ -973,4 +973,33 @@ TEST(NeoMeshAPITest,ChangeConnectivityKeepingExistingValues) {
   auto ref_values_with_add_only_existing_item = std::move(ref_values_with_replace_and_new_item);
   std::ranges::copy(ref_values_with_add_only_existing_item,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
   EXPECT_TRUE(std::ranges::equal(connectivity_with_add_only_existing_item,ref_values_with_add_only_existing_item));
+  ref_sizes = {2,2};
+  std::cout << "\n";
+  std::cout << "--- sizes of the connectivity ---\n";
+  std::ranges::copy(connectivity_with_add_only_existing_item.sizes(),std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  std::cout << "--- ref sizes of the connectivity ---\n";
+  std::ranges::copy(ref_sizes,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  EXPECT_TRUE(std::ranges::equal(connectivity_with_add_only_existing_item.sizes(),ref_sizes));
+  // Try to connect an unexisting item
+  std::vector<Neo::utils::Int64> cell_dofs5{ 6, 6};
+  mesh.scheduleAddConnectivity(cell_family, future_cells, dof_family, cell_nb_added_connected_item,
+                               cell_dofs5, "cell_to_dofs3",Neo::Mesh::ConnectivityOperation::ModifyAndAddToExisting);
+  std::cout << "\n";
+  std::cout << "--- connectivity with add unexisting items ---\n";
+  auto connectivity_with_add_unexisting_item = connectivity_with_replace_and_new_item;
+  std::ranges::copy(connectivity_with_add_unexisting_item,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  std::cout << "--- ref values with add unexisting items ---\n";
+  auto ref_values_with_add_unexisting_item = std::move(ref_values_with_add_only_existing_item);
+  std::ranges::copy(ref_values_with_add_unexisting_item,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  EXPECT_TRUE(std::ranges::equal(connectivity_with_add_unexisting_item,ref_values_with_add_unexisting_item));
+  std::cout << "\n";
+  std::cout << "--- sizes of the connectivity ---\n";
+  std::ranges::copy(connectivity_with_add_unexisting_item.sizes(),std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  std::cout << "--- ref sizes of the connectivity ---\n";
+  std::ranges::copy(ref_sizes,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  EXPECT_TRUE(std::ranges::equal(connectivity_with_add_unexisting_item.sizes(),ref_sizes));
+
 }
