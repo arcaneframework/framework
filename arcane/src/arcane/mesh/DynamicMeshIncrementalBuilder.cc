@@ -157,23 +157,23 @@ addCells(Integer nb_cell, Int64ConstArrayView cells_infos,
     Int64 cell_unique_id = cells_infos[cells_infos_index];
     ++cells_infos_index;
 
-    Int32 current_cell_nb_node = 0;
-    if (item_type_id == ITI_GenericPolyhedron) {
-      // For poly types, the number of nodes is the first value in the connectivity
-      current_cell_nb_node = static_cast<Int32>(cells_infos[cells_infos_index]);
+    Int32 current_cell_connectivity_size = 0;
+    if (item_type_id == ITI_GenericPolyhedron || item_type_id==ITI_GenericPolygon) {
+      // For poly types, the size of the connectivity is the first value in the connectivity array
+      current_cell_connectivity_size = static_cast<Int32>(cells_infos[cells_infos_index]);
     }
     else {
       ItemTypeInfo* it = itm->typeFromId(item_type_id);
-      current_cell_nb_node = it->nbLocalNode();
+      current_cell_connectivity_size = it->nbLocalNode();
     }
-    ConstArrayView<Int64> current_cell_nodes_uid(current_cell_nb_node, &cells_infos[cells_infos_index]);
+    ConstArrayView<Int64> current_cell_nodes_uid(current_cell_connectivity_size, &cells_infos[cells_infos_index]);
 
     ItemInternal* cell = adder->addOneCell(item_type_id, cell_unique_id, owner,
                                            current_cell_nodes_uid, allow_build_face);
 
     if (add_to_cells)
       cells[i_cell] = cell->localId();
-    cells_infos_index += current_cell_nb_node;
+    cells_infos_index += current_cell_connectivity_size;
   }
 }
 

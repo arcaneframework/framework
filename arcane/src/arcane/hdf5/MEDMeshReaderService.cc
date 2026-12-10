@@ -568,29 +568,49 @@ _readAndCreateCells(IPrimaryMesh* mesh, Int32 mesh_dimension, med_idt fid, const
     }
     Int64 cells_infos_index = 0;
     Int64 med_connectivity_index = 0;
-    const bool is_poly = (iinfo.medType() == MED_POLYGON) || (iinfo.medType() == MED_POLYHEDRON);
+    const bool is_polygon = (iinfo.medType() == MED_POLYGON);
+    const bool is_polyhedron = (iinfo.medType() == MED_POLYHEDRON);
     // Set information that the mesh has polygon or polyhedron cells.
-    if (is_poly)
+    if (is_polygon || is_polyhedron)
       mesh->itemTypeMng()->setMeshWithGeneralCells(mesh);
     UniqueArray<Int64> cells_infos;
-    if (is_poly)
+    if (is_polyhedron)
       cells_infos.resize(2 * nb_item + med_connectivity.size());
+    else if (is_polygon) {
+      // We need one more value par item to keep the number of node per type.
+      cells_infos.resize(3 * nb_item + med_connectivity.size());
+    }
     else
       cells_infos.resize((2 + nb_item_node) * nb_item);
 
-    info() << "CELL_INFOS size=" << cells_infos.size() << " nb_item=" << nb_item
-           << " type=" << arcane_type;
+    info() << "MED: CELL_INFOS size=" << cells_infos.size() << " nb_item=" << nb_item
+           << " type=" << arcane_type << " is_polyhedron=" << is_polyhedron << " is_polygon=" << is_polygon;
 
     const Int32* indirection = iinfo.indirection();
     for (Int32 i = 0; i < nb_item; ++i) {
       Int64 current_cell_unique_id = cell_unique_id;
       ++cell_unique_id;
-      if (is_poly) {
+      if (is_polyhedron) {
         nb_item_node = poly_nb_nodes[i];
         arcane_type = poly_types_id[i];
         cells_infos[cells_infos_index] = arcane_type;
         ++cells_infos_index;
         cells_infos[cells_infos_index] = current_cell_unique_id;
+        ++cells_infos_index;
+        Span<Int64> cinfo_span(cells_infos.span().subspan(cells_infos_index, nb_item_node));
+        Span<med_int> med_cinfo_span(med_connectivity.span().subspan(med_connectivity_index, nb_item_node));
+        for (Integer k = 0; k < nb_item_node; ++k) {
+          cinfo_span[k] = med_cinfo_span[k];
+        }
+      }
+      else if (is_polygon) {
+        nb_item_node = poly_nb_nodes[i];
+        arcane_type = poly_types_id[i];
+        cells_infos[cells_infos_index] = arcane_type;
+        ++cells_infos_index;
+        cells_infos[cells_infos_index] = current_cell_unique_id;
+        ++cells_infos_index;
+        cells_infos[cells_infos_index] = nb_item_node + 1;
         ++cells_infos_index;
         Span<Int64> cinfo_span(cells_infos.span().subspan(cells_infos_index, nb_item_node));
         Span<med_int> med_cinfo_span(med_connectivity.span().subspan(med_connectivity_index, nb_item_node));
@@ -699,6 +719,7 @@ _readFaces(IPrimaryMesh* mesh, Int32 mesh_dimension, med_idt fid, const char* me
         orig_nodes_id.resize(nb_item_node);
         cinfo_span = orig_nodes_id;
         arcane_type = ItemTypeId(poly_types_id[i]);
+        //arcane_type = ITI_GenericPolygon;
       }
       Span<med_int> med_cinfo_span(med_connectivity.span().subspan(med_connectivity_index, nb_item_node));
       if (indirection) {
@@ -875,11 +896,12 @@ _readItems(IPrimaryMesh* mesh, med_idt fid, const char* meshname,
                              indexes.data(), connectivity.data());
     if (r < 0)
       ARCANE_FATAL("Can not read connectivity for MED_POLYGON err={0}", r);
-    info() << "INDEXES=" << indexes;
+    info() << "MED: nb_item = " << nb_med_item << " INDEXES=" << indexes;
     for (Int32 i = 0; i < nb_med_item; ++i) {
       Int16 nb_node_for_cell = CheckedConvert::toInt16(indexes[i + 1] - indexes[i]);
+      info() << "MED: read item index=" << i << " nb_node=" << nb_node_for_cell;
       poly_nb_nodes[i] = nb_node_for_cell;
-      poly_types_id[i] = itm->getPolygonTypeInfo(static_cast<Int16>(nb_node_for_cell))->typeId();
+      poly_types_id[i] = ITI_GenericPolygon; // itm->getPolygonTypeInfo(static_cast<Int16>(nb_node_for_cell))->typeId();
     }
   }
   else {

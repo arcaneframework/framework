@@ -11,6 +11,7 @@
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
+#include "ItemTypeId.h"
 #include "arcane/utils/FatalErrorException.h"
 #include "arcane/utils/TraceInfo.h"
 
@@ -529,11 +530,11 @@ _setNbEdgeAndFace(Integer nb_edge, Integer nb_face)
 void ItemTypeInfoBuilder::
 _checkSetIsPolygon()
 {
-  if (m_dimension == 3 && m_type_id >= IT_GenericPolyhedron){
+  if (m_dimension == 3 && m_type_id >= IT_GenericPolyhedron) {
     m_is_poly = true;
     return;
   }
-  m_is_poly = (m_order == 1 && m_dimension == 2 && m_nb_node > 4);
+  m_is_poly = (m_order == 1 && m_dimension == 2 && m_nb_node > 4) || m_type_id == ITI_GenericPolygon;
 }
 
 /*---------------------------------------------------------------------------*/

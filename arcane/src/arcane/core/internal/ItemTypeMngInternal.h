@@ -45,6 +45,11 @@ class ARCANE_CORE_EXPORT ItemTypeMngInternal
     m_item_type_mng->_fillTemporaryTypeForPolyhedron(type, ids_buffer, nb_node, faces_nb_node, faces_nodes);
   }
 
+  ItemTypeInfo* getPolygonTypeInfoForCell(Int16 nb_node) const
+  {
+    return m_item_type_mng->_getPolygonTypeInfoForCell(nb_node);
+  }
+
  private:
 
   ItemTypeMng* m_item_type_mng = nullptr;

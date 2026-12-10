@@ -48,6 +48,8 @@ namespace Arcane
 {
 namespace
 {
+  constexpr Int16 global_max_nb_node_for_polygon = 512;
+
   // Number of nodes for additional polygon types.
   // Types up to ITI_Octogon8 still exist.
   Int16 global_polygon_begin_nb_node = 9;
@@ -1152,7 +1154,8 @@ buildPolygonTypes()
   if (m_has_polygon_type)
     return;
   m_has_polygon_type = true;
-  // Adds generic polygon types
+
+  // Adds generic polygon types for faces
   // They start at 9 nodes.
   const Int16 begin_nb_node = global_polygon_begin_nb_node;
   Int16 max_nb_node = 21;
@@ -1166,10 +1169,41 @@ buildPolygonTypes()
     _addPolygonType(IT_GenericPolygon + i - begin_nb_node, i, name);
   }
 
-  // Build the type for generic polyhedra.
+  // Adds generic polygon types for cells
+  m_polygon_types_for_cells.resize(global_max_nb_node_for_polygon);
+  for (Int16 nb_node = 0; nb_node < global_max_nb_node_for_polygon; ++nb_node) {
+    ItemTypeInfoBuilder* type = m_types_buffer->allocOne();
+    m_polygon_types_for_cells[nb_node] = type;
+    type->setInfos(this, ITI_GenericPolygon, "Polygon", ItemTypeInfoBuilder::Dimension::Dim2, nb_node, nb_node, nb_node);
+    type->setIsValidForCell(true);
+
+    for (Int32 j = 0; j < nb_node; ++j)
+      type->addFaceLine(j, j, (j + 1) % nb_node);
+
+    for (Integer j = 0; j < nb_node; ++j) {
+      Int32 previous_node = (j - 1) % nb_node;
+      Int32 next_node = (j + 1) % nb_node;
+      type->addEdge(j, j, next_node, previous_node, next_node);
+    }
+  }
+
+  // Build the type for generic polygon
   {
     ItemTypeInfo* null_type = m_types[IT_NullType];
-    if (m_types.size()<=IT_GenericPolyhedron)
+    if (m_types.size() <= IT_GenericPolygon)
+      m_types.resize(IT_GenericPolygon + 1, null_type);
+    ItemTypeInfoBuilder* type = m_types_buffer->allocOne();
+    m_types[IT_GenericPolygon] = type;
+    type->setInfos(this, ITI_GenericPolygon, "Polygon", ItemTypeInfoBuilder::Dimension::Dim2, 0, 0, 0);
+    //type->setInfos(this, IT_GenericPolyhedron, "Polyhedron", ItemTypeInfoBuilder::Dimension::Dim3, 0, 0, 0);
+  }
+
+  // Build the type for generic polyhedra.
+  // This is a type with id 'IT_GenericPolyhedron' and with no nodes, edges and faces.
+  // The real temporary type can be built using _fillTemporaryTypeForPolyhedron().
+  {
+    ItemTypeInfo* null_type = m_types[IT_NullType];
+    if (m_types.size() <= IT_GenericPolyhedron)
       m_types.resize(IT_GenericPolyhedron + 1, null_type);
     ItemTypeInfoBuilder* type = m_types_buffer->allocOne();
     m_types[IT_GenericPolyhedron] = type;
@@ -1180,6 +1214,16 @@ buildPolygonTypes()
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
+ItemTypeInfo* ItemTypeMng::
+_getPolygonTypeInfoForCell(Int16 nb_node) const
+{
+  if (nb_node < 0 || nb_node >= global_max_nb_node_for_polygon)
+    ARCANE_FATAL("Invalid number of node ('{0}') for polygon. Valid range is 0 to {1}.", global_max_nb_node_for_polygon);
+  return m_polygon_types_for_cells[nb_node];
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
 /*!
  * \brief Adds a generic polygon type
  *
@@ -1391,6 +1435,7 @@ nbBuiltInItemType()
 {
   return m_nb_builtin_item_type;
 }
+
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 

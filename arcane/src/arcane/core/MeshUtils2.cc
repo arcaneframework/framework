@@ -5,12 +5,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* MeshUtils2.cc                                               (C) 2000-2025 */
+/* MeshUtils2.cc                                               (C) 2000-2026 */
 /*                                                                           */
 /* Various utility functions on the mesh.                                    */
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
+#include "ItemTypeId.h"
 #include "arcane/core/MeshUtils.h"
 
 #include "arcane/utils/SmallArray.h"
@@ -26,6 +27,7 @@
 #include "arcane/core/IIndexedIncrementalItemConnectivity.h"
 #include "arcane/core/IIncrementalItemConnectivity.h"
 #include "arcane/core/IParallelMng.h"
+#include "arcane/core/internal/ItemTypeMngInternal.h"
 
 #include <set>
 
@@ -97,6 +99,8 @@ computeNodeNodeViaEdgeConnectivity(IMesh* mesh, const String& connectivity_name)
   ARCANE_CHECK_POINTER(mesh);
   NodeNodeConnectivityHelper helper(mesh, connectivity_name);
 
+  ItemTypeMng* itm = mesh->itemTypeMng();
+  auto* itm_api = itm->_internalApi();
   // To create the connectivity, iterate over all connected cells
   // nodes and then the set of edges of this cell.
   // If one of the two nodes of the edge is my node, add it
@@ -105,7 +109,10 @@ computeNodeNodeViaEdgeConnectivity(IMesh* mesh, const String& connectivity_name)
     Node node = *inode;
     NodeLocalId node_lid(node.localId());
     for (Cell cell : node.cells()) {
+      ItemTypeId iti = cell.itemTypeId();
       const ItemTypeInfo* t = cell.typeInfo();
+      if (iti == ITI_GenericPolygon)
+        t = itm_api->getPolygonTypeInfoForCell(cell.nbNode());
       for (Int32 i = 0, n = t->nbLocalEdge(); i < n; ++i) {
         ItemTypeInfo::LocalEdge e = t->localEdge(i);
         NodeLocalId node0_lid = cell.nodeId(e.beginNode());

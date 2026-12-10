@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* VtkCellTypes.h                                              (C) 2000-2025 */
+/* VtkCellTypes.h                                              (C) 2000-2026 */
 /*                                                                           */
 /* Definitions of VTK cell types.                                            */
 /*---------------------------------------------------------------------------*/
@@ -122,7 +122,7 @@ extern "C++" ARCANE_CORE_EXPORT Int16
 vtkToArcaneCellType(int vtk_type, Int32 nb_node);
 
 extern "C++" ARCANE_CORE_EXPORT unsigned char
-arcaneToVtkCellType(Int16 arcane_type);
+arcaneToVtkCellType(Int16 arcane_type, Int32 nb_node);
 
 extern "C++" ARCANE_CORE_EXPORT unsigned char
 arcaneToVtkCellType(const ItemTypeInfo* arcane_type);

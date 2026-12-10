@@ -45,6 +45,8 @@ class UnstructuredMeshAllocateBuildInfo::Impl
   {
     m_cells_infos.add(type_id);
     m_cells_infos.add(cell_uid);
+    if (type_id == ITI_GenericPolygon)
+      m_cells_infos.add(nodes_uid.size());
     m_cells_infos.addRange(nodes_uid);
     ++m_nb_cell;
   }

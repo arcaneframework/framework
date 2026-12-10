@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* FullItemInfo.h                                              (C) 2000-2021 */
+/* FullItemInfo.h                                              (C) 2000-2026 */
 /*                                                                           */
 /* Serialization information for a mesh.                                     */
 /*---------------------------------------------------------------------------*/
@@ -13,9 +13,10 @@
 
 #include "arcane/mesh/FullItemInfo.h"
 
-#include "arcane/ISerializer.h"
-#include "arcane/ItemInternal.h"
-#include "arcane/ItemInternalEnumerator.h"
+#include "arcane/core/ISerializer.h"
+#include "arcane/core/ItemInternal.h"
+#include "arcane/core/ItemInternalEnumerator.h"
+#include "arcane/core/internal/ItemTypeMngInternal.h"
 
 #include "arcane/mesh/DynamicMesh.h"
 
@@ -49,8 +50,10 @@ FullCellInfo(Int64ConstArrayView cells_infos, Integer cell_index,
 , m_has_amr(has_amr)
 , m_with_flags(with_flags)
 {
-  Integer item_type_id = (Integer)cells_infos[cell_index];
+  Int16 item_type_id = static_cast<Int16>(cells_infos[cell_index]);
   ItemTypeInfo* it = itm->typeFromId(item_type_id);
+  if (item_type_id == ITI_GenericPolygon)
+    it = itm->_internalApi()->getPolygonTypeInfoForCell(cells_infos[3]);
   m_type = it;
   _setInternalInfos();
   m_infos = Int64ConstArrayView(m_memory_used, &cells_infos[cell_index]);
@@ -83,7 +86,13 @@ memoryUsed(ItemTypeInfo* it, Integer parent_info, bool has_edge, bool has_amr, b
 {
   Integer memory_used = 0;
   // basic description of a cell
+  // 1 for type
+  // 1 for uniqueId()
+  // 1 for owner
   memory_used += 3 + 2 * it->nbLocalNode() + 2 * it->nbLocalFace();
+  // For polygon we need to save the number of node (at index 3)
+  if (it->itemTypeId() == ITI_GenericPolygon)
+    ++memory_used;
   if (has_edge)
     memory_used += 2 * it->nbLocalEdge();
   // Factor *2: uid + type (all except node)
@@ -147,6 +156,8 @@ namespace
     buf.put(cell.type());
     buf.put(cell.uniqueId().asInt64());
     buf.put(cell.owner());
+    if (cell.type() == IT_GenericPolygon)
+      buf.put(cell.nbNode());
     // Adds the list of nodes
     for (Item node : cell.nodes()) {
       buf.put(node.uniqueId().asInt64());
@@ -250,13 +261,17 @@ parentInfo(IMesh* mesh)
 void FullCellInfo::
 _setInternalInfos()
 {
+  bool is_polygon = m_type->itemTypeId() == ITI_GenericPolygon;
   m_nb_node = m_type->nbLocalNode();
   if (m_has_edge)
     m_nb_edge = m_type->nbLocalEdge();
   else
     m_nb_edge = 0;
   m_nb_face = m_type->nbLocalFace();
-  m_first_edge = 3 + m_nb_node * 2;
+  m_first_node = 3;
+  if (is_polygon)
+    ++m_first_node;
+  m_first_edge = m_first_node + m_nb_node * 2;
   m_first_face = m_first_edge + m_nb_edge * 2;
   m_first_parent_node = m_first_face + m_nb_face * 2;
   m_first_parent_edge = m_first_parent_node;
