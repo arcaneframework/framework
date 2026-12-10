@@ -233,9 +233,9 @@ namespace
   const Int32 Hexaedron8_indirection[] = { 1, 0, 3, 2, 5, 4, 7, 6 };
   const Int32 Hexaedron20_indirection[] = { 1, 8, 10, 3, 9, 2, 0, 11, 5, 14, 18, 7, 6, 4, 16, 15, 13, 12, 17, 19 };
   const Int32 Pyramid5_indirection[] = { 1, 0, 3, 2, 4 };
-  const Int32 Quad4_indirection[] = { 1, 0, 3, 2 };
-  const Int32 Quad8_indirection[] = { 1, 0, 3, 2, 4, 7, 6, 5 };
-  const Int32 Triangle3_indirection[] = { 1, 0, 2 };
+//const Int32 Quad4_indirection[] = { 1, 0, 3, 2 };
+// const Int32 Quad8_indirection[] = { 1, 0, 3, 2, 4, 7, 6, 5 };
+//const Int32 Triangle3_indirection[] = { 1, 0, 2 };
   // Not used for now. To be tested.
   const Int32 Tetraedron4_indirection[] = { 1, 0, 2, 3 };
 } // namespace
@@ -256,11 +256,11 @@ _initMEDToArcaneTypes()
   _addTypeInfo(1, 4, MED_SEG4, ITI_NullType); // Not supported
 
   // 2D Types.
-  _addTypeInfo(2, 3, MED_TRIA3, ITI_Triangle3, Triangle3_indirection);
-  _addTypeInfo(2, 4, MED_QUAD4, ITI_Quad4, Quad4_indirection);
+  _addTypeInfo(2, 3, MED_TRIA3, ITI_Triangle3) ;//, Triangle3_indirection);
+  _addTypeInfo(2, 4, MED_QUAD4, ITI_Quad4); // Quad4_indirection);
   _addTypeInfo(2, 6, MED_TRIA6, ITI_NullType); // Not supported
   _addTypeInfo(2, 7, MED_TRIA7, ITI_NullType); // Not supported
-  _addTypeInfo(2, 8, MED_QUAD8, ITI_Quad8, Quad8_indirection);
+  _addTypeInfo(2, 8, MED_QUAD8, ITI_Quad8); // Quad8_indirection);
   _addTypeInfo(2, 9, MED_QUAD9, ITI_NullType); // Not supported
 
   // 3D Types
@@ -896,10 +896,8 @@ _readItems(IPrimaryMesh* mesh, med_idt fid, const char* meshname,
                              indexes.data(), connectivity.data());
     if (r < 0)
       ARCANE_FATAL("Can not read connectivity for MED_POLYGON err={0}", r);
-    info() << "MED: nb_item = " << nb_med_item << " INDEXES=" << indexes;
     for (Int32 i = 0; i < nb_med_item; ++i) {
       Int16 nb_node_for_cell = CheckedConvert::toInt16(indexes[i + 1] - indexes[i]);
-      info() << "MED: read item index=" << i << " nb_node=" << nb_node_for_cell;
       poly_nb_nodes[i] = nb_node_for_cell;
       poly_types_id[i] = ITI_GenericPolygon; // itm->getPolygonTypeInfo(static_cast<Int16>(nb_node_for_cell))->typeId();
     }
