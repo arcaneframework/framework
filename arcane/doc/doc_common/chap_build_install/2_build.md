@@ -138,8 +138,9 @@ accelerator you wish to use. There are currently three supported values:
 
 #### CUDA compilation
 
-You must have at least version 12 of
-[CUDA](https://developer.nvidia.com/cuda-downloads).
+You must have at least version 12.4 of
+[CUDA](https://developer.nvidia.com/cuda-downloads). If `clang` is used as
+the CUDA compiler, version 19 or later is needed.
 
 If you wish to compile CUDA support, you must add the argument
 `-DARCANE_ACCELERATOR_MODE=CUDA` to the configuration and specify the path to
