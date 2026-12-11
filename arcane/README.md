@@ -32,7 +32,7 @@ Si on souhaite utiliser l'API accélérateur, un compilateur supportant le
 C++20 est requis. Les versions minimales des compilateurs classiques sont:
 
 - GCC 11+
-- Clang 15+
+- Clang 16+
 - Visual Studio 2022 (version 17.4+)
 
 Les outils et bibliothèques suivants sont requis:
