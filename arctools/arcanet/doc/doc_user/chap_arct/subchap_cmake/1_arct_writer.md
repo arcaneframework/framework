@@ -503,7 +503,7 @@ This function defines the MPI options:
   "XXX": {
     "arccher": {
       "mpi_binary": "<path_mpirun>",
-      "mpi": <nb_proc_mpi>
+      "nb_proc": <nb_proc_mpi>
     }
   }
 }
