@@ -186,7 +186,7 @@ macro(_arct_internal_arccher_define_mpi_nb_procs nb_mpi)
     string(JSON ARCANET_JSON_PART SET ${ARCANET_JSON_PART} "arccher" "{}")
   endif ()
 
-  string(JSON ARCANET_JSON_PART SET ${ARCANET_JSON_PART} "arccher" "mpi" "${nb_mpi}")
+  string(JSON ARCANET_JSON_PART SET ${ARCANET_JSON_PART} "arccher" "nb_proc" "${nb_mpi}")
 
   #
 

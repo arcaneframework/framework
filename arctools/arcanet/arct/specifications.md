@@ -82,13 +82,14 @@ Example:
 
 ## General schema
 
-The ARCT schema is made up of five JSON objects at the root:
+The ARCT schema is made up of six JSON objects at the root:
 
 - `general`: general configuration,
 - `cases`: configurations of the use cases,
 - `commons`: common configurations,
 - `variations`: configuration variations with several variants,
-- `versions`: versions of the **reserved_block**.
+- `versions`: versions of the **reserved_block**,
+- `include`: ARCT files whose blocks can be used as a fallback.
 
 The minimal ARCT file only requires the `versions` object filled as follows:
 
@@ -285,6 +286,113 @@ specified (to be able to read and to be able to compare the version numbers corr
 
 This program cannot mix several versions of these blocks.
 
+### Include
+
+This object must contain the paths of the other ARCT files to include. A file which declares an inclusion is
+called **including_file**, a file which is included is called **included_file**.
+
+Example of this object:
+
+```jsonc
+{
+  "include": ["launch/openmpi.arct", "/absolute/path/other.arct"]
+}
+```
+
+This object is optional.
+
+It is an array of strings, each string being a path, absolute or relative. A relative path is resolved relatively
+to the file which declares it.
+
+The purpose of this object is to offer a fallback search of the configuration blocks: an included file can, for
+example, provide the launch descriptions shared by all the use cases of a project, descriptions on which the
+configuration blocks of the including file will rely.
+
+#### Rules
+
+- An included file must be a valid ARCT file.
+- If an included file is missing, an error must be emitted.
+- The inclusions are transitive: an included file can itself include other files. A file is identified by its
+  normalized path: if the same file is reached several times by distinct inclusion chains, it is included only
+  once (no error). If an inclusion loop is detected (a file which includes, directly or indirectly, a file of
+  its own inclusion chain), an error must be emitted.
+- The `versions` objects of all the files are merged (union). If the same property of the `versions` objects
+  (`_` or the name of a program) has different values in two files, an error must be emitted.
+- The name of a use case, of a common configuration, of a variation, as well as the `general` object, is
+  resolved as follows: it is first searched in the including file, then in the included files, in order of
+  declaration, each included file being itself followed by the files which it includes. The first file which
+  defines it wins, the others are ignored.
+- Consequently, a block defined in the including file shadows the elements of the same name defined in the
+  included files. An empty object is enough to shadow (an empty configuration block being valid).
+- The name uniqueness rules (use cases, common configurations, variations) apply within each file: two files can
+  define elements of the same name, the search order described above then determines which one is used.
+- All the other rules of this specification (dependencies, reading order, cycle detection, single reading of a
+  configuration block, etc.) apply to the whole set of the configuration blocks of all the files, as if they
+  were defined in a single file.
+
+The `general` object follows the same fallback: if the including file defines a `general` object, even empty,
+the `general` objects of the included files are ignored.
+
+#### Example
+
+```jsonc
+// main.arct
+{
+  "versions": {
+    "_": 1,
+    "arcane": 1,
+    "arccher": 1
+  },
+  "include": ["arcanet.arct"],
+  "general": {
+    "_": {
+      "depend_b": ["arcanet.arcane", "arcanet.openmpi"]
+    }
+  },
+  "cases": {
+    "case_1": {
+      // ...
+    }
+  }
+}
+```
+
+```jsonc
+// arcanet.arct
+{
+  "versions": {
+    "_": 1,
+    "arccher": 1
+  },
+  "commons": {
+    "arcanet.arcane": {
+      // ...
+    },
+    "arcanet.openmpi": {
+      // ...
+    }
+  }
+}
+```
+
+The dependencies `arcanet.arcane` and `arcanet.openmpi` are not defined in `main.arct`: they are resolved in
+`arcanet.arct`:
+
+`./program_1 -j main.arct -c case_1`
+
+```txt
+{ arcanet.arcane -> arcanet.openmpi -> [general] } -> { [case_1] }
+```
+
+#### Recommendations
+
+- It is recommended to prefix the names of the blocks of an included file (with the name of a library, for
+  example `arcanet.`) in order to avoid involuntary shadowing: an included file can be shared between several
+  projects.
+- It is recommended to keep the use cases in the including file.
+- The ARCT file reader can emit warnings (without errors) when a block of an included file is shadowed by a
+  block of the including file.
+
 ## Schema of the configuration block
 
 ### General schema
@@ -370,6 +478,18 @@ For a given configuration block and for a requested alternative:
 
 It is important to note that the name of the base case is optional (it can be useless if we want to launch only
 the `general` block). A case name can therefore start with `~`. However, `~` alone is not allowed.
+
+Only one alternative is allowed in a use case name: the symbol `~` can appear only once.
+
+#### Reserved characters
+
+The following characters cannot be used in the name of the alternative:
+
+- `:`,
+- `=`,
+- `~` (it's a separator between base name and alternative name),
+- `!`,
+- `+`.
 
 ### ARCT reserved block
 
@@ -1077,6 +1197,7 @@ Examples of invalid names:
 - `variation_1=variant_1:case_1`.
 - `variation_1=variant_1:case_1~init`.
 - `variation_1=variant_1:~init`.
+- `case_1~init~init2`.
 
 Note: spaces in the name are not supported.
 
