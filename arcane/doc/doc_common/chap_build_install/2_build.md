@@ -54,7 +54,7 @@ General options:
 <tr><td>`ARCANEFRAMEWORK_BUILD_COMPONENTS` <td>`%Arcane` or `Alien` or `%Arcane;Alien` <td>Component(s) to compile 
 <tr><td>`ARCCORE_CXX_STANDARD` <td>`20` (the default), `23` or `26` <td>Choice of C++ standard to use
 <tr><td>`ARCCORE_ENABLE_MPI` <td>`ON` (default) /`OFF` <td>Enable/Disable MPI support in %Arccore
-<tr><td>`ARCCORE_ENABLE_TBB` <td>`ON` (default) /`OFF` <td>Enable/Disable multi-threading  support using OneTBBin %Arccore
+<tr><td>`ARCCORE_ENABLE_TBB` <td>`ON` (default) /`OFF` <td>Enable/Disable multi-threading support using OneTBB in %Arccore (also given by the `ARCCORE_ENABLE_TBB` variable of `ArccoreConfig.cmake` to the codes using %Arccore)
 <tr><td>`ARCCORE_ENABLE_TESTS` <td>`ON`/`OFF` <td>Enable/Disable tests for Arccore
 <tr><td>`ARCANE_ENABLE_TESTS` <td>`ON`/`OFF` <td>Enable/Disable tests for %Arcane
 <tr><td>`ARCANE_ENABLE_DOTNET_WRAPPER` <td>`ON`/`OFF` <td>Enable/Disable the C#/.Net wrapper
