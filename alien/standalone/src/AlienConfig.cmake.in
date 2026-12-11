@@ -14,8 +14,8 @@ find_dependency(Arccore)
 
 find_dependency(BLAS)
 find_dependency(Boost)
-find_dependency(Eigen3)
 
+set(ALIEN_USE_EIGEN3 @ALIEN_USE_EIGEN3@)
 set(ALIEN_USE_CUDA @ALIEN_USE_CUDA@)
 set(ALIEN_USE_HIP @ALIEN_USE_HIP@)
 set(ALIEN_USE_SYCL @ALIEN_USE_SYCL@)
@@ -23,6 +23,10 @@ set(ALIEN_USE_HIPSYCL @ALIEN_USE_HIPSYCL@)
 set(ALIEN_USE_ACPPSYCL @ALIEN_USE_ACPPSYCL@)
 set(ALIEN_USE_INTELDPCPP @ALIEN_USE_INTELDPCPP@)
 set(ALIEN_USE_INTELSYCL @ALIEN_USE_INTELSYCL@)
+
+if(ALIEN_USE_EIGEN3)
+    find_dependency(Eigen3)
+endif()
 
 if(ALIEN_USE_CUDA)
     enable_language(CUDA)
