@@ -101,7 +101,7 @@ class PolyhedralMesh
   MeshEventsImpl m_mesh_events;
   std::unique_ptr<PolyhedralFamilySerializerMng> m_polyhedral_family_serializer_mng;
   VariableScalarInteger m_connectivity; // todo use MeshVariables (when adding dump handling)
-  std::unique_ptr<GhostLayerBuilder> m_ghost_layer_builder = nullptr;
+  std::unique_ptr<GhostLayerBuilder> m_ghost_layer_builder;
 
  public:
 
