@@ -8,7 +8,7 @@ arccore_add_component_library(base
   FILES ${SOURCES}
 )
 
-target_link_libraries(arccore_base PUBLIC $<BUILD_INTERFACE:arccore_build_compile_flags>)
+target_link_libraries(arccore_base PUBLIC $<BUILD_INTERFACE:arccore_build_compile_flags> arccore_export_compile_flags)
 
 if(CMAKE_DL_LIBS)
   target_link_libraries(arccore_base PRIVATE ${CMAKE_DL_LIBS})

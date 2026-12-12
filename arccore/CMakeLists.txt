@@ -154,8 +154,12 @@ set(ARCCORE_CXX_STANDARD ${ARCCORE_CXX_STANDARD} CACHE BOOL "C++ standard used f
 
 add_library(arccore_build_compile_flags INTERFACE)
 install(TARGETS arccore_build_compile_flags EXPORT ${ARCCORE_EXPORT_TARGET})
-
 add_library(Arccore::arccore_build_compile_flags ALIAS arccore_build_compile_flags)
+
+# Define a interface library to contains flags which are needed for sources using Arccore
+add_library(arccore_export_compile_flags INTERFACE)
+install(TARGETS arccore_export_compile_flags EXPORT ${ARCCORE_EXPORT_TARGET})
+add_library(Arccore::arccore_export_compile_flags ALIAS arccore_export_compile_flags)
 
 # Macro pour indiquer qu'on est en train de compiler le projet
 target_compile_definitions(arccore_build_compile_flags INTERFACE ARCCORE_COMPILING_FRAMEWORK)
@@ -187,7 +191,7 @@ if (MSVC)
   target_compile_options(arccore_build_compile_flags INTERFACE "/utf-8")
   # Pour pouvoir utiliser la macro '__VA_OPT__' permettant d'avoir un
   # nombre variable d'arguments dans les macros
-  target_compile_options(arccore_build_compile_flags INTERFACE "/Zc:preprocessor")
+  target_compile_options(arccore_export_compile_flags INTERFACE "/Zc:preprocessor")
 endif()
 
 # ----------------------------------------------------------------------------
