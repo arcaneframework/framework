@@ -43,7 +43,9 @@ arcane_target_add_axl(SimpleTableOutputExample5 example5/SimpleTableOutputExampl
 arcane_target_add_axl(SimpleTableOutputExample6 example6/SimpleTableOutputExample6)
 
 arcane_add_arcane_libraries_to_target(${PROJECT_NAME})
-target_compile_options(${PROJECT_NAME} PUBLIC -Wpedantic)
+if (CMAKE_COMPILER_IS_GNUCXX)
+  target_compile_options(${PROJECT_NAME} PUBLIC -Wpedantic)
+endif()
 target_include_directories(${PROJECT_NAME} PUBLIC . ${CMAKE_CURRENT_BINARY_DIR})
 configure_file(${PROJECT_NAME}.config ${CMAKE_CURRENT_BINARY_DIR} COPYONLY)
 enable_testing()
