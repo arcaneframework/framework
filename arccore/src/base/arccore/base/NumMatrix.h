@@ -95,7 +95,7 @@ class NumMatrix
     setRow(0, a1);
     setRow(1, a2);
     setRow(2, a3);
-    SetRow(3, a4);
+    setRow(3, a4);
   }
 
   //! Constructs the matrix with rows (a1, a2, a3, a4, a5)
