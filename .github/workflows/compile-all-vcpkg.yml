@@ -296,3 +296,13 @@ jobs:
         if: matrix.full_name == 'windows-2022-cxx20-intelmpi'
         run: |
           cd "${{ env.CMAKE_BUILD_DIR }}" && ctest ${{ env.CTEST_ARGS }} -R checkpoint
+
+      - name: Configure samples
+        shell: bash
+        run: |
+          cmake -S "${{ env.CMAKE_BUILD_DIR }}/install/samples" -B "${{ env.CMAKE_BUILD_DIR }}/samples_build" -DCMAKE_VERBOSE_MAKEFILE=TRUE -DVCPKG_INSTALLED_DIR="${{ env.VCPKG_BUILD_DIR }}/installed" -DVCPKG_TARGET_TRIPLET='${{ matrix.triplet }}' -DBUILD_SHARED_LIBS=TRUE -DCMAKE_TOOLCHAIN_FILE="${{ env.VCPKG_ROOT }}/scripts/buildsystems/vcpkg.cmake" -DCMAKE_CXX_COMPILER_LAUNCHER="ccache" -GNinja
+
+      - name: Build samples
+        shell: bash
+        run: |
+          cmake --build "${{ env.CMAKE_BUILD_DIR }}/samples_build"
