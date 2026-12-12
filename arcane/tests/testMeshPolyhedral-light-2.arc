@@ -23,6 +23,12 @@
     <mesh-coordinates>
       <do-check>false</do-check>
     </mesh-coordinates>
+    <mesh-size>
+      <nb-cells>384</nb-cells>
+      <nb-faces>1400</nb-faces>
+      <nb-edges>1672</nb-edges>
+      <nb-nodes>657</nb-nodes>
+    </mesh-size>
   </mesh-polyhedral-test>
 
   <arcane-post-processing>
