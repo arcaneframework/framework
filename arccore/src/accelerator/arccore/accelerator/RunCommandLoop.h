@@ -17,8 +17,11 @@
 #include "arccore/common/SequentialFor.h"
 #include "arccore/common/StridedLoopRanges.h"
 #include "arccore/common/accelerator/RunCommand.h"
+#include "arccore/common/accelerator/RunCommandPolicy.h"
 #include "arccore/concurrency/ParallelFor.h"
 #include "arccore/accelerator/KernelLauncher.h"
+
+#include <type_traits>
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -170,8 +173,21 @@ class DoDirectSYCLLambdaArrayBounds
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
+
+template <bool is_grid, typename LoopBoundType>
+auto _createFinalBounds(const LoopBoundType& bounds, RunCommand& command)
+{
+  if constexpr (is_grid) {
+    return Impl::StridedLoopRanges<LoopBoundType>(command.nbStride(), bounds);
+  }
+  else
+    return bounds;
+}
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
 /*!
- * \brief Applies the lambda \a func on a loop \a bounds.
+ * \brief Applies the lambda \a func on a loop \a bounds, optionally using
+ * the policies in \a Policies.
  *
  * The lambda \a func is applied to the command \a command.
  * \a bound is the loop type. Supported types are:
@@ -182,53 +198,86 @@ class DoDirectSYCLLambdaArrayBounds
  * Additional arguments \a other_args are used to support
  * features such as reductions (ReducerSum2, ReducerMax2, ...)
  * or local memory management (via LocalMemory).
+ *
+ * \c AcceleratorOnly and \c HostOnly skip execution when the command's
+ * execution policy does not match. \c EnableGridStride selects strided loop
+ * bounds for CUDA and HIP when grid-stride support is available.
  */
-template <typename LoopBoundType, typename Lambda, typename... RemainingArgs> void
+template <typename Policies = RunCommandPolicy<>, typename LoopBoundType, typename Lambda,
+          typename... RemainingArgs> void
 _applyGenericLoop(RunCommand& command, LoopBoundType bounds,
                   const Lambda& func, const RemainingArgs&... other_args)
 {
   Int64 vsize = bounds.nbElement();
   if (vsize == 0)
     return;
-#if defined(ARCCORE_EXPERIMENTAL_GRID_STRIDE) && defined(ARCCORE_COMPILING_CUDA_OR_HIP)
-  using TrueLoopBoundType = Impl::StridedLoopRanges<LoopBoundType>;
-  TrueLoopBoundType bounds2(command.nbStride(), bounds);
-  Impl::RunCommandLaunchInfo launch_info(command, bounds2.strideValue());
+
+  const eExecutionPolicy exec_policy = command.executionPolicy();
+  const bool is_accelerator_policy = isAcceleratorPolicy(exec_policy);
+
+  constexpr bool is_available_on_accelerator = !HasRunCommandPolicyV<HostOnly, Policies>;
+  constexpr bool is_available_on_host = !HasRunCommandPolicyV<AcceleratorOnly, Policies>;
+
+  // The macro is kept for compatibility with previous experiments.
+  // It will be removed at end of 2027.
+#if defined(ARCCORE_EXPERIMENTAL_GRID_STRIDE)
+  constexpr bool is_grid_stride_enabled = true;
 #else
-  using TrueLoopBoundType = LoopBoundType;
-  [[maybe_unused]] const TrueLoopBoundType& bounds2 = bounds;
-  Impl::RunCommandLaunchInfo launch_info(command, vsize);
+  constexpr bool is_grid_stride_enabled = HasRunCommandPolicyV<EnableGridStride, Policies>;
 #endif
-  launch_info.beginExecute();
-  const eExecutionPolicy exec_policy = launch_info.executionPolicy();
-  switch (exec_policy) {
-  case eExecutionPolicy::CUDA:
-    ARCCORE_KERNEL_CUDA_FUNC((Impl::doDirectGPULambdaArrayBounds2<TrueLoopBoundType, Lambda, RemainingArgs...>),
-                             launch_info, func, bounds2, other_args...);
-    break;
-  case eExecutionPolicy::HIP:
-    ARCCORE_KERNEL_HIP_FUNC((Impl::doDirectGPULambdaArrayBounds2<TrueLoopBoundType, Lambda, RemainingArgs...>),
-                            launch_info, func, bounds2, other_args...);
-    break;
-  case eExecutionPolicy::SYCL:
-    ARCCORE_KERNEL_SYCL_FUNC((Impl::DoDirectSYCLLambdaArrayBounds<LoopBoundType, Lambda, RemainingArgs...>{}),
-                             launch_info, func, bounds, other_args...);
-    break;
-  case eExecutionPolicy::Sequential:
-    arccoreSequentialFor(bounds, func, other_args...);
-    break;
-  case eExecutionPolicy::Thread:
-    arccoreParallelFor(bounds, launch_info.loopRunInfo(), func, other_args...);
-    break;
-  default:
-    ARCCORE_FATAL("Invalid execution policy '{0}'", exec_policy);
+
+  if (is_accelerator_policy){
+    // If grid stride is enabled then the loop bound type is an instance of StridedLoopRanges.
+    using StridedLoopBoundType = Impl::StridedLoopRanges<LoopBoundType>;
+    using TrueLoopBoundType [[maybe_unused]] = std::conditional_t<is_grid_stride_enabled, StridedLoopBoundType, LoopBoundType>;
+    auto final_bounds = _createFinalBounds<is_grid_stride_enabled>(bounds, command);
+    Int64 loop_size = vsize;
+    if constexpr (is_grid_stride_enabled) {
+      // grid stride is not enable with SYCL so do not change loop size in this case
+      if (exec_policy == eExecutionPolicy::CUDA || exec_policy == eExecutionPolicy::HIP){
+        loop_size = final_bounds.strideValue();
+      }
+    }
+    Impl::RunCommandLaunchInfo launch_info(command, loop_size);
+    if constexpr (is_available_on_accelerator){
+      launch_info.beginExecute();
+      if (exec_policy == eExecutionPolicy::CUDA){
+        ARCCORE_KERNEL_CUDA_FUNC((Impl::doDirectGPULambdaArrayBounds2<TrueLoopBoundType, Lambda, RemainingArgs...>),
+                                 launch_info, func, final_bounds, other_args...);
+      }
+      else if (exec_policy == eExecutionPolicy::HIP){
+        ARCCORE_KERNEL_HIP_FUNC((Impl::doDirectGPULambdaArrayBounds2<TrueLoopBoundType, Lambda, RemainingArgs...>),
+                                launch_info, func, final_bounds, other_args...);
+      }
+      else if (exec_policy == eExecutionPolicy::SYCL) {
+        // NOTE: grid stride is not yet available in the SYCL backend
+        ARCCORE_KERNEL_SYCL_FUNC((Impl::DoDirectSYCLLambdaArrayBounds<LoopBoundType, Lambda, RemainingArgs...>{}),
+                                 launch_info, func, bounds, other_args...);
+      }
+      launch_info.endExecute();
+    }
+    else
+      ARCCORE_FATAL("Can not use Host execution policy with a kernel using AcceleratorOnly RunCommandPolicy");
   }
-  launch_info.endExecute();
+  else{
+    Impl::RunCommandLaunchInfo launch_info(command, vsize);
+    launch_info.beginExecute();
+    if constexpr (is_available_on_host) {
+      if (exec_policy == eExecutionPolicy::Sequential)
+        arccoreSequentialFor(bounds, func, other_args...);
+      else if (exec_policy==eExecutionPolicy::Thread)
+        arccoreParallelFor(bounds, launch_info.loopRunInfo(), func, other_args...);
+      else
+        ARCCORE_FATAL("Invalid execution policy '{0}'", exec_policy);
+    }
+    else
+      ARCCORE_FATAL("Can not use accelerator execution policy with a kernel using HostOnly RunCommandPolicy");
+    launch_info.endExecute();
+  }
 }
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
-
 /*!
  * \brief Class to store arguments of a RunCommand.
  *
@@ -276,6 +325,65 @@ class ExtendedArrayBoundLoop
   std::tuple<RemainingArgs...> m_remaining_args;
 };
 
+//! Stream wrapper that carries a compile-time policy list for a RunCommand.
+template <typename Policies>
+class PolicyRunCommand
+{
+ public:
+
+  //! Creates a policy-aware stream wrapper for a command.
+  explicit PolicyRunCommand(RunCommand& command)
+  : m_command(command)
+  {}
+
+  RunCommand& m_command;
+};
+
+//! Stream value holding loop bounds and arguments together with their policies.
+template <typename Policies, typename LoopBoundType, typename... RemainingArgs>
+class PolicyArrayBoundRunCommand
+{
+ public:
+
+  //! Stores the command, loop bounds, and additional loop arguments.
+  PolicyArrayBoundRunCommand(RunCommand& command, ExtendedArrayBoundLoop<LoopBoundType, RemainingArgs...>&& loop)
+  : m_command(command)
+  , m_bounds(std::move(loop.m_bounds))
+  , m_remaining_args(std::move(loop.m_remaining_args))
+  {}
+
+  RunCommand& m_command;
+  LoopBoundType m_bounds;
+  std::tuple<RemainingArgs...> m_remaining_args;
+};
+
+//! Preserves the policy list while attaching source trace information.
+template <typename Policies>
+PolicyRunCommand<Policies> operator<<(PolicyRunCommand<Policies> command, const TraceInfo& trace_info)
+{
+  command.m_command << trace_info;
+  return command;
+}
+
+//! Adds loop bounds to a policy-aware command stream.
+template <typename Policies, typename LoopBoundType, typename... RemainingArgs>
+PolicyArrayBoundRunCommand<Policies, LoopBoundType, RemainingArgs...>
+operator<<(PolicyRunCommand<Policies> command,
+           ExtendedArrayBoundLoop<LoopBoundType, RemainingArgs...>&& loop)
+{
+  return { command.m_command, std::move(loop) };
+}
+
+//! Executes the loop body with the policy list carried by the stream.
+template <typename Policies, typename LoopBoundType, typename... RemainingArgs, typename Lambda>
+void operator<<(PolicyArrayBoundRunCommand<Policies, LoopBoundType, RemainingArgs...>&& run_command,
+                const Lambda& func)
+{
+  std::apply([&](auto... args) {
+    _applyGenericLoop<Policies>(run_command.m_command, run_command.m_bounds, func, args...);
+  }, run_command.m_remaining_args);
+}
+
 template <typename LoopBoundType, typename... RemainingArgs> auto
 makeExtendedArrayBoundLoop(const LoopBoundType& bounds, RemainingArgs... args)
 -> ExtendedArrayBoundLoop<LoopBoundType, RemainingArgs...>
@@ -292,7 +400,6 @@ makeExtendedLoop(const LoopBoundType& bounds, RemainingArgs... args)
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
-
 /*!
  * \brief Applies the lambda \a func on the iteration range given by \a bounds.
  *
@@ -310,18 +417,18 @@ runExtended(RunCommand& command, LoopBoundType bounds,
 /*---------------------------------------------------------------------------*/
 
 //! Applies the lambda \a func on the iteration range given by \a bounds
-template <typename LoopBoundType, typename Lambda> void
+template <typename Policies = RunCommandPolicy<>, typename LoopBoundType, typename Lambda> void
 runGeneric(RunCommand& command, const LoopBoundType& bounds, const Lambda& func)
 {
-  Impl::_applyGenericLoop(command, bounds, func);
+  Impl::_applyGenericLoop<Policies>(command, bounds, func);
 }
 
 // Specialization for ArrayBound.
-//! Applies the lambda \a func on the iteration range given by \a bounds
-template <typename ExtentType, typename Lambda> void
+//! Applies the lambda \a func on the iteration range given by \a bounds with optional policies.
+template <typename Policies = RunCommandPolicy<>, typename ExtentType, typename Lambda> void
 runGeneric(RunCommand& command, ArrayBounds<ExtentType> bounds, const Lambda& func)
 {
-  Impl::_applyGenericLoop(command, SimpleForLoopRanges<ExtentType::rank()>(bounds), func);
+  Impl::_applyGenericLoop<Policies>(command, SimpleForLoopRanges<ExtentType::rank()>(bounds), func);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -334,6 +441,25 @@ namespace Arcane::Accelerator
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
+
+/*!
+ * \brief Applies a policy list to a command used with a loop macro.
+ *
+ * The returned wrapper accepts the same stream expression as a RunCommand,
+ * so the signatures of \c RUNCOMMAND_LOOP and \c RUNCOMMAND_LOOP1 remain
+ * unchanged. For example:
+ * \code
+ * withRunCommandPolicy<RunCommandPolicy<HostOnly>>(command)
+ *   << RUNCOMMAND_LOOP1(i, size) { doWork(i); };
+ * \endcode
+ *
+ * The loop is skipped when the command's execution policy is an accelerator.
+ */
+template <typename Policies>
+Impl::PolicyRunCommand<Policies> withRunCommandPolicy(RunCommand& command)
+{
+  return Impl::PolicyRunCommand<Policies>(command);
+}
 
 // TODO: to be deprecated and removed
 //! Applies the lambda \a func on the iteration range given by \a bounds
@@ -368,21 +494,26 @@ run(RunCommand& command, ComplexForLoopRanges<N, Int32> bounds, const Lambda& fu
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-//! Applies the lambda \a func on the iteration range given by \a bounds
-template <int N, typename IndexType_, typename Lambda> void
+/*!
+ * \brief Applies a loop with an optional compile-time policy list.
+ *
+ * For example, call \c launchRunCommand<RunCommandPolicy<HostOnly>>() to
+ * run the loop only for host execution policies.
+ */
+template <typename Policies = RunCommandPolicy<>, int N, typename IndexType_, typename Lambda> void
 launchRunCommand(RunCommand& command, SimpleForLoopRanges<N, IndexType_> bounds, Lambda func)
 {
-  Impl::_applyGenericLoop(command, bounds, func);
+  Impl::_applyGenericLoop<Policies>(command, bounds, func);
 }
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
 //! Applies the lambda \a func on the iteration range given by \a bounds
-template <int N, typename IndexType_, typename Lambda> void
+template <typename Policies = RunCommandPolicy<>, int N, typename IndexType_, typename Lambda> void
 launchRunCommand(RunCommand& command, ComplexForLoopRanges<N, IndexType_> bounds, const Lambda& func)
 {
-  Impl::_applyGenericLoop(command, bounds, func);
+  Impl::_applyGenericLoop<Policies>(command, bounds, func);
 }
 
 /*---------------------------------------------------------------------------*/
