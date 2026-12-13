@@ -14,7 +14,7 @@
 #include "arccore/common/accelerator/RunQueue.h"
 #include "arccore/common/NumArray.h"
 
-#define ARCCORE_EXPERIMENTAL_GRID_STRIDE
+//#define ARCCORE_EXPERIMENTAL_GRID_STRIDE
 
 namespace Arcane
 {
@@ -53,7 +53,8 @@ _testReduceGridStride(RunQueue queue, SmallSpan<const Int64> c, Int32 nb_thread,
       ReducerSum2<Int64> reducer(command);
       command.addNbThreadPerBlock(nb_thread);
       command.addNbStride(nb_part);
-      command << RUNCOMMAND_LOOP1(iter, nb_value, reducer)
+      withRunCommandPolicy<RunCommandPolicy<EnableGridStride>>(command)
+      << RUNCOMMAND_LOOP1(iter, nb_value, reducer)
       {
         reducer.combine(c_view[iter]);
       };

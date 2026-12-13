@@ -4,6 +4,7 @@
   TestSequentialFor.cc
   TestStringVector.cc
   TestProgramOptions.cc
+  TestRunCommandPolicy.cc
 )
 
 target_link_libraries(arccore_common.tests PUBLIC arccore_common GTest::GTest GTest::Main)
