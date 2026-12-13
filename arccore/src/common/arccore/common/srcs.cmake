@@ -107,6 +107,7 @@
   accelerator/RunCommandImpl.cc
   accelerator/RunCommandLaunchInfo.cc
   accelerator/RunCommandLaunchInfo.h
+  accelerator/RunCommandPolicy.h
   accelerator/RunQueue.h
   accelerator/RunQueue.cc
   accelerator/RunQueueBuildInfo.h
