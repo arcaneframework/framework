@@ -938,6 +938,7 @@ namespace mesh
                                   // todo should be an input property
                                   auto const removed_target_item_index_prop_name = Neo::Mesh::removedTargetItemIndexfilteredItemPropertyName(connectivity_name.localstr());
                                   auto& null_item_connected = source_family.getConcreteProperty<Neo::MeshArrayPropertyT<Neo::utils::Int32>>(removed_target_item_index_prop_name);
+                                  if (null_item_connected.isEmpty()) return;
                                   null_item_connected.debugPrint(rank);
                                   ENUMERATE_(Face,iface,arcane_source_item_family->allItems())
                                   {
@@ -963,6 +964,8 @@ namespace mesh
                                         ItemFlags::II_HasBackCell|ItemFlags::II_BackCellIsFirst,current_face);
                                     }
                                   }
+                                  // Clear null_item_connected since the algorithm is persistant
+                                  null_item_connected.clear();
 
                                 },
                                 Neo::MeshKernel::AlgorithmPropertyGraph::AlgorithmPersistence::KeepAfterExecution
