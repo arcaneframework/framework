@@ -883,28 +883,44 @@ namespace mesh
         std::string flag_definition_output_property_name{ "EndOfFlagDefinition" };
         source_family.addScalarProperty<Neo::utils::Int32>(flag_definition_output_property_name);
         // update Face flags after connectivity add
-        mesh_graph.addAlgorithm(Neo::MeshKernel::InProperty{ source_family, connectivity_add_output_property_name }, Neo::MeshKernel::OutProperty{ source_family, flag_definition_output_property_name },
+        mesh_graph.addAlgorithm(Neo::MeshKernel::InProperty{ source_family, connectivity_add_output_property_name },
+                                Neo::MeshKernel::InProperty{ source_family, connectivity_name.localstr()},
+                                Neo::MeshKernel::OutProperty{ source_family, flag_definition_output_property_name },
                                 "UpdateFaceFlagsAfterConnectivityDefinition",
-                                [arcane_source_item_family, arcane_target_item_family, target_item_uids_local = std::move(target_item_uids_copy), &source_items](Neo::ScalarPropertyT<Neo::utils::Int32> const&, Neo::ScalarPropertyT<Neo::utils::Int32> const&) {
+                                [nb_connected_items_per_item_copy,arcane_source_item_family, arcane_target_item_family, target_item_uids_local = std::move(target_item_uids_copy), &source_items]
+                                      ( Neo::ScalarPropertyT<Neo::utils::Int32> const&,
+                                        Neo::MeshArrayPropertyT<Neo::utils::Int32> const& face_to_cells,
+                                        Neo::ScalarPropertyT<Neo::utils::Int32> const&) {
+                                  auto rank = arcane_source_item_family->mesh()->parallelMng()->commRank();
+                                  Neo::printer(rank) << "==Algorithm UpdateFaceFlagsAfterConnectivityDefinition" << Neo::endline;
                                   auto current_face_index = 0;
                                   auto arcane_faces = arcane_source_item_family->itemInfoListView();
                                   Int32UniqueArray target_item_lids(target_item_uids_local.size());
                                   arcane_target_item_family->itemsUniqueIdToLocalId(target_item_lids, target_item_uids_local, false);
                                   for (auto face_lid : source_items.m_future_items.new_items) {
                                     Face current_face = arcane_faces[face_lid].toFace();
-                                    if (target_item_lids[2 * current_face_index + 1] == NULL_ITEM_LOCAL_ID) {
-                                      // Only back cell or none
-                                      Int32 mod_flags = (target_item_lids[2 * current_face_index] != NULL_ITEM_LOCAL_ID) ? (ItemFlags::II_Boundary | ItemFlags::II_HasBackCell | ItemFlags::II_BackCellIsFirst) : 0;
-                                      _setFaceInfos(mod_flags, current_face);
-                                    }
-                                    else if (target_item_lids[2 * current_face_index] == NULL_ITEM_LOCAL_ID) {
-                                      // Only front cell or none
-                                      _setFaceInfos(ItemFlags::II_Boundary | ItemFlags::II_HasFrontCell | ItemFlags::II_FrontCellIsFirst, current_face);
-                                    }
-                                    else {
+                                    auto nb_connected_cells = face_to_cells[face_lid].size();
+                                    if (nb_connected_cells == 2) {
                                       // Both back and front cells
                                       _setFaceInfos(ItemFlags::II_HasFrontCell | ItemFlags::II_HasBackCell | ItemFlags::II_BackCellIsFirst, current_face);
                                     }
+                                    else if (nb_connected_cells == 1) {
+                                      // Only one face
+                                      if (target_item_lids[2 * current_face_index + 1] == NULL_ITEM_LOCAL_ID) {
+                                        // Only back cell
+                                        _setFaceInfos(ItemFlags::II_Boundary | ItemFlags::II_HasBackCell | ItemFlags::II_BackCellIsFirst,current_face);
+                                      }
+                                      else if (target_item_lids[2 * current_face_index] == NULL_ITEM_LOCAL_ID) {
+                                        // Only front cell
+                                        _setFaceInfos(ItemFlags::II_Boundary | ItemFlags::II_HasFrontCell | ItemFlags::II_FrontCellIsFirst, current_face);
+                                      }
+                                    }
+                                    else if (nb_connected_cells == 0){
+                                      // no cell
+                                      _setFaceInfos(0, current_face);
+                                    }
+                                    else
+                                      ARCANE_FATAL("Face cannot have {0} connected cells",nb_connected_cells);
                                     ++current_face_index;
                                   }
                                 });
