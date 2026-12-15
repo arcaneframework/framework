@@ -15,11 +15,13 @@ class CxrOperator
 public:
   using MatrixType = MatrixT ;
   using VectorType = VectorT ;
+  using MultiMatrixImplPtr = std::unique_ptr<MultiMatrixImpl> ;
 
 
   CxrOperator(MatrixT const& matrix)
   : m_matrix(matrix)
-  , m_cxr_matrix(matrix.impls()->clone())
+  , m_impls(matrix.impls()->clone())
+  , m_cxr_matrix(m_impls.get())
   {}
 
   virtual ~CxrOperator()
@@ -114,15 +116,16 @@ public:
   }
 
 private:
-  MatrixType const& m_matrix ;
-  MatrixType        m_cxr_matrix ;
-  VectorType        m_v;
-  int               m_block_size = 1 ;
-  UniqueArray<int>  m_parent_lid ;
+  MatrixType const&   m_matrix ;
+  MultiMatrixImplPtr  m_impls;
+  MatrixType          m_cxr_matrix ;
+  VectorType          m_v;
+  int                 m_block_size = 1 ;
+  UniqueArray<int>    m_parent_lid ;
 
-  bool              m_use_diag_scal = false;
-  VectorType        m_cxr_diag_scal ;
-  VectorType        m_cxr_v;
+  bool                m_use_diag_scal = false;
+  VectorType          m_cxr_diag_scal ;
+  VectorType          m_cxr_v;
 
 };
 
