@@ -611,50 +611,63 @@ class KernelInternal
     using VecT = sycl::vec<T, 2>;
 
     auto& queue       = m_env->internal()->queue();
-    const size_t n    = y.size();
-    const size_t n2   = n / 2;           // éléments traités vectoriellement
-    const size_t tail = n % 2;
+    const size_t n = y.size();
+    if (n == 0)
+      return;
+    const size_t n2   = n / 2;            // paires traitées en vec<T,2>
+    const bool   tail = (n % 2) != 0;     // dernier élément scalaire
 
     static constexpr size_t WG_SIZE = 256;
-    const size_t blocks  = std::max((n2 + WG_SIZE - 1) / WG_SIZE,
-                                    m_max_num_groups * 4UL);
-    const size_t total   = blocks * WG_SIZE;
+    const size_t needed = std::max<size_t>((n2 + WG_SIZE - 1) / WG_SIZE, 1);
+    const size_t blocks = std::min<size_t>(needed, m_max_num_groups * 4UL);
+    const size_t total  = blocks * WG_SIZE;
 
-    // ── Reinterprétation des buffers en vec<T,2> ──────────────────────────
-    // Requiert que les buffers soient alignés 16 bytes (garantit par
-    // sycl::buffer qui aligne sur max_required_work_group_size).
-    sycl::buffer<VecT> x2{ x.template reinterpret<VecT>(sycl::range<1>{n2}) };
-    sycl::buffer<VecT> y2{ y.template reinterpret<VecT>(sycl::range<1>{n2}) };
-    sycl::buffer<VecT> z2{ z.template reinterpret<VecT>(sycl::range<1>{n2}) };
+    queue.submit([&](sycl::handler& cgh)
+                {
+                  auto ax = x.template get_access<sycl::access::mode::read>(cgh);
+                  auto ay = y.template get_access<sycl::access::mode::read>(cgh);
+                  auto az = z.template get_access<sycl::access::mode::discard_write>(cgh);
+                  cgh.parallel_for<class vector_pointwisemult>(
+                         sycl::nd_range<1>{ { total }, { WG_SIZE } },
+                         [=](sycl::nd_item<1> item)
+                         {
+                           const size_t gid    = item.get_global_id(0);
+                           const size_t stride = item.get_global_range(0);
 
-    queue.submit([&](sycl::handler& cgh) {
-        auto ax = x2.template get_access<sycl::access::mode::read>(cgh);
-        auto ay = y2.template get_access<sycl::access::mode::read>(cgh);
-        auto az = z2.template get_access<sycl::access::mode::read_write>(cgh);
+                           const T* px = &ax[0];
+                           const T* py = &ay[0];
+                           T*       pz = &az[0];
 
-        cgh.parallel_for<class vector_pointwizemult>(
-            sycl::nd_range<1>{ {total}, {WG_SIZE} },
-            [=](sycl::nd_item<1> item) {
-                const size_t stride = item.get_global_range()[0];
-                for (size_t i = item.get_global_id(0); i < n2; i += stride) {
-                    // Un seul load 128-bit pour x, un pour y
-                    az[i] = ax[i] * ay[i]; // fused multiply-add
-                }
-            });
-    });
+                           // Vérification d'alignement (uniforme pour tous les work-items) :
+                           // vrai pour les allocations device, pas forcément si le backend
+                           // CPU réutilise directement un pointeur hôte fourni par l'utilisateur.
+                           constexpr std::uintptr_t A = alignof(VecT);
+                           const bool aligned = (reinterpret_cast<std::uintptr_t>(px) % A == 0) &&
+                                                (reinterpret_cast<std::uintptr_t>(py) % A == 0) &&
+                                                (reinterpret_cast<std::uintptr_t>(pz) % A == 0);
 
-    // Epilogue scalaire si n est impair (rare en pratique)
-    if (tail) {
-        sycl::buffer<T> xt{ x.template reinterpret<T>(sycl::range<1>{n}) };
-        sycl::buffer<T> yt{ y.template reinterpret<T>(sycl::range<1>{n}) };
-        sycl::buffer<T> zt{ z.template reinterpret<T>(sycl::range<1>{n}) };
-        queue.submit([&](sycl::handler& cgh) {
-            auto ax = xt.template get_access<sycl::access::mode::read>(cgh);
-            auto ay = yt.template get_access<sycl::access::mode::read>(cgh);
-            auto az = zt.template get_access<sycl::access::mode::read_write>(cgh);
-            cgh.single_task([=]{ az[n-1] = ax[n-1] * ay[n-1]; });
-        });
-    }
+                           if (aligned)
+                           {
+                             const VecT* vx = reinterpret_cast<const VecT*>(px);
+                             const VecT* vy = reinterpret_cast<const VecT*>(py);
+                             VecT*       vz = reinterpret_cast<VecT*>(pz);
+
+                             for (size_t i = gid; i < n2; i += stride)
+                               vz[i] = vx[i] * vy[i];
+
+                             // Épilogue scalaire si n est impair : pas de chevauchement
+                             // avec la partie vectorielle (indices < 2*n2 = n-1)
+                             if (tail && gid == 0)
+                               pz[n - 1] = px[n - 1] * py[n - 1];
+                           }
+                           else
+                           {
+                             // Repli scalaire si les pointeurs ne sont pas alignés sur 16 octets
+                             for (size_t i = gid; i < n; i += stride)
+                               pz[i] = px[i] * py[i];
+                           }
+                         });
+                   });
 
 #ifdef PRINT_DEBUG_INFO
     {

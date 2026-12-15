@@ -13,6 +13,8 @@
 #include <alien/kernels/hypre/linear_solver/arcane/HypreLinearSolver.h>
 #include <ALIEN/axl/HypreSolver_StrongOptions.h>
 
+#include <alien/data/Universe.h>
+
 namespace Alien {
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -24,7 +26,7 @@ HypreLinearSolver::HypreLinearSolver(const Arcane::ServiceBuildInfo& sbi)
                                     sbi.subDomain()->acceleratorMng()->defaultRunner(),
                                     options())
 {
-
+  Alien::setTraceMng(traceMng());
 }
 #endif
 

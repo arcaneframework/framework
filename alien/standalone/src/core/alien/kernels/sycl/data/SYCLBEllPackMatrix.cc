@@ -23,6 +23,8 @@
  */
 
 #include <cassert>
+#include <fstream>
+#include <string>
 
 #include <alien/kernels/sycl/data/SYCLEnvInternal.h>
 #include <alien/kernels/sycl/data/SYCLEnv.h>
@@ -34,6 +36,18 @@
 #include <alien/kernels/sycl/data/SYCLBEllPackMatrix.h>
 
 #include "alien/kernels/sycl/algebra/SYCLKernelInternal.h"
+
+inline long memMB(const char* key)          // "VmRSS:" = courant, "VmHWM:" = pic
+{
+  std::ifstream f("/proc/self/status");
+  std::string l;
+  while (std::getline(f, l))
+    if (l.rfind(key, 0) == 0) return std::stol(l.substr(std::string(key).size())) / 1024;
+  return -1;
+}
+#define ALIEN_MEM_TRACE(tag) \
+  alien_info([&] { cout() << "[MEM] " << tag << " RSS=" << memMB("VmRSS:") \
+                          << " MB  PEAK=" << memMB("VmHWM:") << " MB"; })
 /*---------------------------------------------------------------------------*/
 
 namespace Alien
@@ -142,9 +156,10 @@ StructInfoInternal(std::size_t nrows,
 , m_block_nnz(block_nnz)
 , m_h_kcol(h_kcol, h_kcol + nrows + 1)
 , m_h_cols(h_cols, h_cols + nnz)
-, m_h_block_cols(block_nnz * ellpack_size)
+//, m_h_block_cols(block_nnz * ellpack_size)
 , m_block_row_offset(h_block_row_offset, sycl::range<1>(m_block_nrows + 1))
-, m_block_cols(m_h_block_cols.data(), sycl::range<1>(m_block_nnz * ellpack_size))
+//, m_block_cols(m_h_block_cols.data(), sycl::range<1>(m_block_nnz * ellpack_size))
+, m_block_cols(sycl::range<1>(m_block_nnz * ellpack_size))
 , m_kcol(m_h_kcol.data(), sycl::range<1>(m_nrows + 1))
 {
   auto env = SYCLEnv::instance();
@@ -294,12 +309,20 @@ StructInfoInternal(std::size_t nrows,
                    auto access_block_row_offset = m_block_row_offset.template get_access<sycl::access::mode::discard_write>(cgh);
                    auto access_block_cols       = m_block_cols.template get_access<sycl::access::mode::discard_write>(cgh);
 
-                   cgh.parallel_for<class struct_info_sycl>(sycl::range<1>{total_threads},
+                   cgh.parallel_for<class struct_info_sycl_from_buffer>(sycl::range<1>{total_threads},
                                                      [=] (sycl::item<1> itemId)
                                                      {
-                                                         auto id = itemId.get_id(0);
+                                                         const std::size_t id     = itemId.get_id(0);
+                                                         const std::size_t stride = itemId.get_range()[0];
 
-                                                         for (auto irow = id; irow < nrows; irow += itemId.get_range()[0])
+
+                                                         for (std::size_t ib = id; ib <= block_nrows; ib += stride)
+                                                           access_block_row_offset[ib] = access_bkcol[ib];
+
+                                                         for (std::size_t i = id; i <= nrows; i += stride)
+                                                           access_row_offset[i] = access_kcol[i];
+
+                                                         for (auto irow = id; irow < nrows; irow += stride)
                                                          {
                                                             auto block_id = irow / pack_size ;
                                                             auto local_id = irow % pack_size ;
@@ -309,10 +332,8 @@ StructInfoInternal(std::size_t nrows,
                                                             int bstart             = access_bkcol[block_id];
                                                             int bend               = access_bkcol[block_id+1];
 
-                                                            access_row_offset[irow] = start ;
-                                                            access_block_row_offset[block_id] = bstart ;
                                                             int bk = bstart ;
-                                                            for(int k=start;k<end;++k)
+                                                            for(int k=start;k<end;++k, ++bk)
                                                             {
                                                               access_block_cols[bk*pack_size+local_id] = access_cols[k] ;
                                                             }
@@ -677,7 +698,7 @@ computeRowSizes(ArrayView<Integer> row_sizes, Integer block_size) const
     int zero = 0;
     using IndexBufferType = sycl::buffer<int> ;
     IndexBufferType max_row_size_buffer{ &zero,            sycl::range<1>{ 1 }  };
-    IndexBufferType row_sizes_buffer   { row_sizes.data(), sycl::range<1>{nrows}};
+    IndexBufferType row_sizes_buffer   { row_sizes.data(), sycl::range<1>{nrows * block_size} };
     IndexBufferType block_max          {                   sycl::range<1>{ num_groups } };
 
     if(block_size==1)
@@ -801,6 +822,13 @@ namespace SYCLInternal
   {
     //m_values.set_final_data(nullptr);
     alien_info([&] { cout() << "SYCL InternalMATRIX" << profile->getBlockNnz() * ellpack_size<< "N="<<m_N; });
+    alien_info([&] {
+      auto bnnz = profile->getBlockNnz();
+      auto nnz  = profile->getNnz();
+      cout() << "BELLPACK nnz=" << nnz << " block_nnz=" << bnnz
+             << " fill=" << double(bnnz) * ellpack_size / std::max<size_t>(nnz, 1)
+             << " values=" << bnnz * ellpack_size * N * N * sizeof(ValueT) / (1024 * 1024) << " MB";
+    });
   }
 
   template <typename ValueT, int EllpackSize>
@@ -1223,6 +1251,7 @@ namespace SYCLInternal
   bool MatrixInternal<ValueT, EllpackSize>::setMatrixValues(ValueBufferType& values_buffer)
   {
     //alien_debug([&] { cout() << "SYCLMatrix setMatrixValues "; });
+    ALIEN_MEM_TRACE("MatrixInternal::setMatrixValues-start");
     auto env = SYCLEnv::instance();
     auto& queue = env->internal()->queue();
     auto num_groups = env->internal()->maxNumGroups();
@@ -1424,6 +1453,8 @@ namespace SYCLInternal
       }
       m_values_is_update = true;
     }
+
+    ALIEN_MEM_TRACE("MatrixInternal::setMatrixValues-end");
     return true;
   }
 
@@ -1432,6 +1463,7 @@ namespace SYCLInternal
                                                             ValueBufferType& ext_values_buffer)
   {
     //alien_debug([&] { cout() << "SYCLMatrix setMatrixValues "; });
+    ALIEN_MEM_TRACE("MatrixInternal::setMatrixValues-start");
     auto env = SYCLEnv::instance();
     auto& queue = env->internal()->queue();
     auto num_groups = env->internal()->maxNumGroups();
@@ -1633,6 +1665,8 @@ namespace SYCLInternal
       }
       m_values_is_update = true;
     }
+
+    ALIEN_MEM_TRACE("MatrixInternal::setMatrixValues-end");
     return true;
   }
 
@@ -1640,6 +1674,7 @@ namespace SYCLInternal
   bool MatrixInternal<ValueT, EllpackSize>::setMatrixValues(ValueT const* values, bool only_host)
   {
     //alien_debug([&] { cout() << "SYCLMatrix setMatrixValues " << only_host; });
+    ALIEN_MEM_TRACE("MatrixInternal::setMatrixValues-start");
 
     int NxN = this->m_NxN;
 
@@ -1675,6 +1710,8 @@ namespace SYCLInternal
       setMatrixValuesFromHost();
       m_values_is_update = true;
     }
+
+    ALIEN_MEM_TRACE("MatrixInternal::setMatrixValues-end");
     return true;
   }
 
@@ -1684,6 +1721,7 @@ namespace SYCLInternal
                                                  ValueBufferType& values_buffer,
                                                  int rhs_block_size)
   {
+    ALIEN_MEM_TRACE("MatrixInternal::copy-start");
     auto env = SYCLEnv::instance();
     auto& queue = env->internal()->queue();
     auto num_groups = env->internal()->maxNumGroups();
@@ -1801,6 +1839,8 @@ namespace SYCLInternal
       // clang-format on
     }
     m_values_is_update = true;
+
+    ALIEN_MEM_TRACE("MatrixInternal::copy-end");
     return true;
   }
 
@@ -1815,12 +1855,14 @@ namespace SYCLInternal
                                                  IndexBufferType& parent_lids,
                                                  IndexBufferType& filter)
   {
+    ALIEN_MEM_TRACE("MatrixInternal::copy-start");
+    /*
     alien_info([&]{cout()<<"CXR COPY : "<<kcol.size()
                                <<" "<<cols.size()
                                <<" "<<p_bkcol.size()
                                <<" "<<parent_lids.size()
                                <<" "<<values_buffer.size()
-                               <<" "<<m_values.size();});
+                               <<" "<<m_values.size();});*/
     auto env = SYCLEnv::instance();
     auto& queue = env->internal()->queue();
     auto num_groups = env->internal()->maxNumGroups();
@@ -2030,6 +2072,8 @@ namespace SYCLInternal
          });
     }
 #endif
+
+    ALIEN_MEM_TRACE("MatrixInternal::copy-end");
     return true;
   }
 
@@ -2041,6 +2085,7 @@ namespace SYCLInternal
                                                  ValueBufferType& ext_values_buffer,
                                                  int rhs_block_size)
   {
+    ALIEN_MEM_TRACE("MatrixInternal::copy-start");
     copy(nb_blocks,block_size,values_buffer,rhs_block_size) ;
 
     auto env = SYCLEnv::instance();
@@ -2071,7 +2116,7 @@ namespace SYCLInternal
     auto& ext_block_row_offset = ext_internal_profile->getBlockRowOffset();
     auto& ext_block_cols       = ext_internal_profile->getBlockCols() ;
 
-    m_h_ext_values.resize(ext_block_nnz*N1xN1) ;
+    //m_h_ext_values.resize(ext_block_nnz*N1xN1) ;
     m_ext_values.reset(new ValueBufferType(ext_block_nnz * N1xN1 * pack_size)) ;
     {
       queue.submit([&](sycl::handler& cgh)
@@ -2106,6 +2151,8 @@ namespace SYCLInternal
       // clang-format on
     }
     m_values_is_update = true;
+
+    ALIEN_MEM_TRACE("MatrixInternal::copy-end");
     return true;
   }
 
@@ -2124,6 +2171,7 @@ namespace SYCLInternal
                                                  IndexBufferType& parent_lids,
                                                  IndexBufferType& filter)
   {
+    ALIEN_MEM_TRACE("MatrixInternal::copy-start");
     copy(nb_blocks,block_size,values_buffer,rhs_block_size,kcol,cols,p_bkcol,parent_lids,filter) ;
 
     auto env = SYCLEnv::instance();
@@ -2152,7 +2200,7 @@ namespace SYCLInternal
     auto& ext_block_row_offset = ext_internal_profile->getBlockRowOffset();
     auto& ext_block_cols       = ext_internal_profile->getBlockCols() ;
 
-    m_h_ext_values.resize(ext_block_nnz*N1xN1) ;
+    //m_h_ext_values.resize(ext_block_nnz*N1xN1) ;
     m_ext_values.reset(new ValueBufferType(ext_block_nnz * N1xN1 * pack_size)) ;
     {
       queue.submit([&](sycl::handler& cgh)
@@ -2187,6 +2235,8 @@ namespace SYCLInternal
       // clang-format on
     }
     m_values_is_update = true;
+
+    ALIEN_MEM_TRACE("MatrixInternal::copy-end");
     return true;
   }
 
@@ -4668,7 +4718,7 @@ initMatrix(Arccore::MessagePassing::IMessagePassingMng* parallel_mng,
     cout()<<"ParalleMng : "<<parallel_mng;
   });
 #endif
-
+  ALIEN_MEM_TRACE("SYCLBEllPackMatrix::initMatrix-start");
   m_nproc = 1;
   m_myrank = 0;
   m_parallel_mng = parallel_mng;
@@ -4800,6 +4850,7 @@ initMatrix(Arccore::MessagePassing::IMessagePassingMng* parallel_mng,
     m_matrixPKSIZE->m_first_upper_ghost_index = m_matrix_dist_info.m_first_upper_ghost_index - m_local_size;
   }
 
+  ALIEN_MEM_TRACE("SYCLBEllPackMatrix::initMatrix-end");
   return true;
 }
 
@@ -4812,6 +4863,7 @@ computeSubMatrix(UniqueArray<Integer>& parent_lids,
                   ConstArrayView<Integer> new_offset,
                   Integer my_rank)
 {
+  ALIEN_MEM_TRACE("SYCLBEllPackMatrix::computeSubMatrix-start");
   auto kernel = SYCLInternal::KernelInternal{} ;
   std::size_t parent_local_size = parent_matrix.m_local_size ;
   sycl::buffer<Integer> filter_buffer{filter.data(), sycl::range<1>{parent_local_size}};
@@ -5326,6 +5378,7 @@ computeSubMatrix(UniqueArray<Integer>& parent_lids,
                          filter_buffer) ;
   }
 
+  ALIEN_MEM_TRACE("SYCLBEllPackMatrix::computeSubMatrix-end");
 }
 
 

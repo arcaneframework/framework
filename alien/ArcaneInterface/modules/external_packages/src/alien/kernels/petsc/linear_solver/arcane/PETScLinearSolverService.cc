@@ -4,6 +4,8 @@
 #include <alien/kernels/petsc/linear_solver/arcane/PETScLinearSolverService.h>
 #include <ALIEN/axl/PETScLinearSolver_StrongOptions.h>
 
+#include <alien/data/Universe.h>
+
 namespace Alien {
 
 /*---------------------------------------------------------------------------*/
@@ -14,7 +16,7 @@ PETScLinearSolverService::PETScLinearSolverService(const Arcane::ServiceBuildInf
 , LinearSolver<BackEnd::tag::petsc>(
       sbi.subDomain()->parallelMng()->messagePassingMng(), options())
 {
-  ;
+  Alien::setTraceMng(traceMng());
 }
 #endif
 /*---------------------------------------------------------------------------*/
