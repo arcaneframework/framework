@@ -34,7 +34,6 @@ namespace Arcane::Concurrency
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
-
 /*!
  * \brief Implementation of ITreadImplementation using the standard C++ library.
  */
@@ -98,12 +97,16 @@ namespace
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
-
 /*!
  * \brief Implementation of a barrier.
  *
  * This implementation was used before C++20 support when the
- * std::barrier class did not exist.
+ * `std::barrier` class did not exist. It is also useful when the implementation
+ * of `std::barrier` is not fair (seems to be the case on some MacOs version).
+ *
+ * Also because this implementation uses pthread semantic it is compatible with
+ * tools like valgrind helgrind. helgrind do not know about `std::barrier` semantic
+ * and so report false positives when using it.
  */
 class LegacyStdThreadBarrier
 : public IThreadBarrier
@@ -128,12 +131,13 @@ class LegacyStdThreadBarrier
     std::unique_lock<std::mutex> lk(m_wait_mutex);
     ++m_current_reached;
     Int32 generation = m_generation;
-    //cout << "ADD BARRIER N=" << m_current_reached << '\n';
     if (m_current_reached == m_nb_thread) {
       ++m_generation;
       m_current_reached = 0;
-      //cout << "BROADCAST BARRIER N=" << m_current_reached << '\n';
-      lk.unlock();
+      // NOTE: normally it is not necessary to have the lock active
+      // when calling 'notify_one()' but this generates warnings
+      // with helgrind (valgrind). So we leave the lock to avoid this.
+      //lk.unlock();
       m_wait.notify_all();
     }
     while (generation == m_generation)
@@ -151,9 +155,8 @@ class LegacyStdThreadBarrier
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
-
 /*!
- * \brief Implementation of a barrier using std::barrier.
+ * \brief Implementation of a barrier using `std::barrier`.
  */
 class StdThreadBarrier
 : public IThreadBarrier
