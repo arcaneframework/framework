@@ -19,7 +19,6 @@
 #include <alien/kernels/sycl/data/BEllPackStructInfo.h>
 
 /*---------------------------------------------------------------------------*/
-
 namespace Alien::SYCLInternal
 {
 
@@ -102,7 +101,7 @@ struct ALIEN_EXPORT StructInfoInternal
 
   std::vector<index_type> m_h_kcol ;
   std::vector<index_type> m_h_cols ;
-  std::vector<index_type> m_h_block_cols ;
+  //std::vector<index_type> m_h_block_cols ;
 
   mutable IndexBufferType                   m_block_row_offset ;
   mutable IndexBufferType                   m_block_cols ;

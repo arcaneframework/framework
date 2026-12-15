@@ -108,16 +108,40 @@ void NormalizeOpt::Op::multInvDiag<0>()
 template <>
 void NormalizeOpt::Op::multInvDiag<1>()
 {
-  for (Integer irow = 0; irow < m_local_size; ++irow) {
-    Integer off = m_row_offset[irow];
-    Real diag = m_matrix[off];
-    for (Integer col = off; col < m_row_offset[irow + 1]; ++col) {
-      m_matrix[col] /= diag;
-    }
-    m_rhs[irow] /= diag;
+  if (m_diag_first)
+  {
+    for (Integer irow = 0; irow < m_local_size; ++irow)
+    {
+      Integer off = m_row_offset[irow];
+      Real diag = m_matrix[off];
+      for (Integer col = off; col < m_row_offset[irow + 1]; ++col) {
+        m_matrix[col] /= diag;
+      }
+      m_rhs[irow] /= diag;
 
-    if (!m_keep_diag)
-      m_matrix[off] = 0.;
+      if (!m_keep_diag)
+        m_matrix[off] = 0.;
+    }
+  }
+  else
+  {
+    for (Integer irow = 0; irow < m_local_size; ++irow)
+    {
+      Integer off_diag = m_upper_diag_offset[irow];
+      Real diag = m_matrix[off_diag];
+      for (Integer col = m_row_offset[irow]; col < off_diag; ++col)
+      {
+        m_matrix[col] /= diag;
+      }
+      for (Integer col = off_diag; col < m_row_offset[irow + 1]; ++col)
+      {
+        m_matrix[col] /= diag;
+      }
+      m_rhs[irow] /= diag;
+
+      if (!m_keep_diag)
+        m_matrix[off_diag] = 0.;
+    }
   }
 }
 
@@ -280,7 +304,8 @@ NormalizeOpt::eErrorType
 NormalizeOpt::_normalize(MatrixImpl& m, VectorImpl& x) const
 {
   Op op(m, x, m_algo, m_sum_first_eq);
-  if (m.block()) {
+  if (m.block())
+  {
     switch (m.block()->size()) {
     case 1:
       op.multInvDiag<1>();
@@ -298,6 +323,10 @@ NormalizeOpt::_normalize(MatrixImpl& m, VectorImpl& x) const
       op.multInvDiag<0>();
       break;
     }
+  }
+  else
+  {
+    op.multInvDiag<1>();
   }
   return NoError;
 }
