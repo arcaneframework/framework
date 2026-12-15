@@ -19,7 +19,6 @@
 #include <alien/kernels/sycl/data/BEllPackStructInfo.h>
 
 /*---------------------------------------------------------------------------*/
-
 namespace Alien::SYCLInternal
 {
 
