@@ -2756,7 +2756,10 @@ namespace SYCLInternal
                              for(int j=0;j<block_row_size;++j)
                              {
                                auto k = block_row_offset+j*ellpack_size+local_id ;
-                               value += access_values[k]* access_x[access_cols[k]] ;
+                               int c_pad = access_cols[k];
+                               if (c_pad >= 0) {
+                                 value += access_values[k] * access_x[c_pad];
+                               }
                              }
                              access_y[access_row_ids[i]] += value ;
                           }
