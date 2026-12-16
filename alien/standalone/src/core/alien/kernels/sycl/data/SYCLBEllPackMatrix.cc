@@ -178,13 +178,19 @@ StructInfoInternal(std::size_t nrows,
   {
     IndexBufferType cols_buffer(m_h_cols.data(), sycl::range<1>(m_nnz));
 
+    // padding lanes beyond the last row must read as -1
+    queue.submit([&](sycl::handler& cgh)
+                 {
+                   auto access_fill = m_block_cols.template get_access<sycl::access::mode::discard_write>(cgh);
+                   cgh.fill(access_fill, -1);
+                 });
     queue.submit([&](sycl::handler& cgh)
                  {
                    auto access_kcol_buffer      = m_kcol.template get_access<sycl::access::mode::read>(cgh);
                    auto access_block_row_offset = m_block_row_offset.template get_access<sycl::access::mode::read>(cgh);
 
                    auto access_cols_buffer      = cols_buffer.template get_access<sycl::access::mode::read>(cgh);
-                   auto access_block_cols       = m_block_cols.template get_access<sycl::access::mode::discard_write>(cgh);
+                   auto access_block_cols       = m_block_cols.template get_access<sycl::access::mode::write>(cgh);
 
                    cgh.parallel_for<class struct_info_sycl>(sycl::range<1>{total_threads},
                                                      [=] (sycl::item<1> itemId)
@@ -228,6 +234,12 @@ StructInfoInternal(std::size_t nrows,
     IndexBufferType cols_buffer(m_h_cols.data(), sycl::range<1>(m_nnz));
     IndexBufferType lrowsize_buffer(h_local_row_size, sycl::range<1>(nrows));
     // clang-format off
+    // padding lanes beyond the last row must read as -1
+    queue.submit([&](sycl::handler& cgh)
+                 {
+                   auto access_fill = m_block_cols.template get_access<sycl::access::mode::discard_write>(cgh);
+                   cgh.fill(access_fill, -1);
+                 });
     queue.submit([&](sycl::handler& cgh)
                  {
                    auto access_kcol_buffer      = m_kcol.template get_access<sycl::access::mode::read>(cgh);
@@ -235,7 +247,7 @@ StructInfoInternal(std::size_t nrows,
                    auto access_lrowsize_buffer  = lrowsize_buffer.template get_access<sycl::access::mode::read>(cgh);
 
                    auto access_cols_buffer      = cols_buffer.template get_access<sycl::access::mode::read>(cgh);
-                   auto access_block_cols       = m_block_cols.template get_access<sycl::access::mode::discard_write>(cgh);
+                   auto access_block_cols       = m_block_cols.template get_access<sycl::access::mode::write>(cgh);
 
                    cgh.parallel_for<class struct_info_sycl2>(sycl::range<1>{total_threads},
                                                      [=] (sycl::item<1> itemId)
@@ -299,6 +311,12 @@ StructInfoInternal(std::size_t nrows,
 
   // clang-format off
   {
+    // padding lanes beyond the last row must read as -1
+    queue.submit([&](sycl::handler& cgh)
+                 {
+                   auto access_fill = m_block_cols.template get_access<sycl::access::mode::discard_write>(cgh);
+                   cgh.fill(access_fill, -1);
+                 });
     queue.submit([&](sycl::handler& cgh)
                  {
                    auto access_kcol             = kcol.template get_access<sycl::access::mode::read>(cgh);
@@ -307,7 +325,7 @@ StructInfoInternal(std::size_t nrows,
 
                    auto access_row_offset       = m_kcol.template get_access<sycl::access::mode::discard_write>(cgh);
                    auto access_block_row_offset = m_block_row_offset.template get_access<sycl::access::mode::discard_write>(cgh);
-                   auto access_block_cols       = m_block_cols.template get_access<sycl::access::mode::discard_write>(cgh);
+                   auto access_block_cols       = m_block_cols.template get_access<sycl::access::mode::write>(cgh);
 
                    cgh.parallel_for<class struct_info_sycl_from_buffer>(sycl::range<1>{total_threads},
                                                      [=] (sycl::item<1> itemId)
