@@ -17,9 +17,13 @@ endif ()
 # Dans ce cas, on cherche directement les fichiers d'en-tête
 # et la bibliothèque associée
 if (NOT NCCL_FOUND)
-  find_path(NCCL_INCLUDE_DIR nccl.h)
-  find_library(NCCL_LIBRARY nccl)
-  if (NCCC_INCLUDE_DIR AND NCCL_LIBRARY)
+  find_path(NCCL_INCLUDE_DIR NAMES nccl.h
+    HINTS
+    "${NCCL_ROOT}/include")
+  find_library(NCCL_LIBRARY NAMES nccl
+    HINTS
+    "${NCCL_ROOT}/lib")
+  if (NCCL_INCLUDE_DIR AND NCCL_LIBRARY)
     set(NCCL_LIBRARIES "${NCCL_LIBRARY}")
     set(NCCL_INCLUDE_DIRS "${NCCL_INCLUDE_DIR}")
     set(NCCL_FOUND TRUE)
