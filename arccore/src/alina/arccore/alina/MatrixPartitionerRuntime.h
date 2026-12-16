@@ -106,7 +106,7 @@ struct MatrixPartitionerRuntime
 #if defined(ARCCORE_ALINA_HAVE_PARMETIS)
               eMatrixPartitionerType::parmetis
 #else
-              merge
+              eMatrixPartitionerType::merge
 #endif
               ))
   , handle(0)
