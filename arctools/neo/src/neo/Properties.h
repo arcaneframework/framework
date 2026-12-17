@@ -767,7 +767,6 @@ class MeshArrayPropertyT : public PropertyBase
     _computeIndexesFromOffsets(new_indexes, new_offsets);
     // Compute new values
     m_data_capacity = _computeCumulatedSize(new_offsets);
-    if (m_data_capacity == 0) return;
     std::vector<DataType> new_data(m_data_capacity);
     // copy new_values
     auto global_index = 0;
