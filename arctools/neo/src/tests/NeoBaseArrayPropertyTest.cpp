@@ -270,6 +270,33 @@ TEST(NeoTestArrayProperty, test_mesh_array_property) {
   mesh_array_property.init(item_range, values);
   EXPECT_EQ(mesh_array_property.size(), 5);
   EXPECT_EQ(mesh_array_property.cumulatedSize(), 7);
+
+  // Check removing all values with an append
+  auto property = Neo::MeshArrayPropertyT<Neo::utils::Int32>{ "all_zero_append" };
+  property.init({ 1, 1, 1, 1 }, { 10, 11, 12, 13 });
+
+  Neo::ItemRange items{ Neo::ItemLocalIds{ {}, 0, 4 } };
+  property.append(items, {}, { 0, 0, 0, 0 });
+  property.debugPrint();
+  EXPECT_EQ(property.cumulatedSize(), 0);
+  EXPECT_EQ(property.size(), 0);
+
+  property.init({ 1, 1, 1, 1 }, { 10, 11, 12, 13 });
+  EXPECT_EQ(property.cumulatedSize(), 4);
+  property.debugPrint();
+  property.append(items, {10,11,12}, { 1, 1, 1, 0 });
+  EXPECT_EQ(property.cumulatedSize(), 3);
+  property.debugPrint();
+  property.append(items, {10,11}, { 1, 1, 0, 0 });
+  EXPECT_EQ(property.cumulatedSize(), 2);
+  property.debugPrint();
+  property.append(items, {10}, { 1, 0, 0, 0 });
+  EXPECT_EQ(property.cumulatedSize(), 1);
+  property.debugPrint();
+  property.append(items, {}, { 0, 0, 0, 0 });
+  property.debugPrint();
+  EXPECT_EQ(property.cumulatedSize(), 0);
+  EXPECT_EQ(property.size(), 0);
 }
 
 /*-----------------------------------------------------------------------------*/
