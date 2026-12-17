@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* TimeLoop.cc                                                 (C) 2000-2014 */
+/* TimeLoop.cc                                                 (C) 2000-2026 */
 /*                                                                           */
 /* Time loop.                                                                */
 /*---------------------------------------------------------------------------*/
@@ -77,6 +77,7 @@ class TimeLoopPrivate
   EntryPointInfoMap m_entry_points;
   List<TimeLoopSingletonServiceInfo> m_singleton_services;
   IConfiguration* m_configuration;
+  StringList m_sub_loops;
 };
 
 /*---------------------------------------------------------------------------*/
@@ -275,6 +276,24 @@ IConfiguration* TimeLoop::
 configuration()
 {
   return m_p->m_configuration;
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+StringCollection TimeLoop::
+subLoops() const
+{
+  return m_p->m_sub_loops;
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+void TimeLoop::
+setSubLoops(const StringCollection& sub_loops)
+{
+  m_p->m_sub_loops.clone(sub_loops);
 }
 
 /*---------------------------------------------------------------------------*/
