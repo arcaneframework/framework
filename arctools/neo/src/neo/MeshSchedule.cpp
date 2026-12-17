@@ -263,7 +263,7 @@ void Neo::Mesh::_scheduleAddConnectivity(Neo::Family& source_family, Neo::ItemRa
     }
     std::sort(removed_item_lids.begin(), removed_item_lids.end());
     Neo::printer(rank) << "Removed items " << removed_item_lids << Neo::endline;
-    isolated_items.debugPrint();
+    isolated_items.debugPrint(rank);
     auto& item_uids = source_family.getConcreteProperty<MeshScalarPropertyT<utils::Int64>>(uniqueIdPropertyName(source_family.name()));
     auto removed_item_uids = item_uids[removed_item_lids];
     auto removed_items = item_lids_property.remove(removed_item_uids);
@@ -276,6 +276,74 @@ void Neo::Mesh::_scheduleAddConnectivity(Neo::Family& source_family, Neo::ItemRa
     item_lids_property.debugPrint(rank);
 
   }, Neo::MeshKernel::AlgorithmPropertyGraph::AlgorithmPersistence::KeepAfterExecution);
+  for (auto&& family_iterator : m_families) {
+    auto& connected_family = *family_iterator.second;
+    if (connected_family == target_family || connected_family == source_family) {
+      continue; // do not update for the current connectivity already treated. And if you do : cycle in graph.
+    }
+    m_mesh_graph->addAlgorithm(
+      Neo::MeshKernel::InProperty{ source_family, _isolatedItemLidsPropertyName(source_family, connected_family) },
+      Neo::MeshKernel::OutProperty{ source_family, connectivity_unique_name },
+      "UpdateConnectivity"+connectivity_unique_name+"WithIsolatedItemRemovalIn"+source_family.name(),
+      [rank(m_rank),connectivity_unique_name,&source_family](
+        Neo::MeshScalarPropertyT<Neo::utils::Int32> const& isolated_items,
+        Neo::MeshArrayPropertyT<Neo::utils::Int32>& connectivity) {
+        // update with source modification
+        Neo::printer(rank) << "Algorithm: update " << connectivity_unique_name << " with isolated items removal in source family " << source_family.name() << Neo::endline;
+        std::vector<Neo::utils::Int32> removed_source_items{};
+        removed_source_items.reserve(source_family.nbElements());
+        auto index = 0;
+        for (auto item_status : isolated_items) {
+          if (item_status == 1) {
+            removed_source_items.push_back(index);
+            }
+          ++index;
+        }
+        ItemRange removed_source_item_range{ ItemLocalIds{ removed_source_items } };
+        auto zero_sizes = std::vector<int>(removed_source_items.size(), 0);
+        connectivity.append(removed_source_item_range,{},zero_sizes);
+        connectivity.debugPrint(rank);
+      },Neo::MeshKernel::AlgorithmPropertyGraph::AlgorithmPersistence::KeepAfterExecution);
+  }
+  for (auto&& family_iterator : m_families) {
+    auto& connected_family = *family_iterator.second;
+    if (connected_family == source_family || connected_family == target_family) {
+      continue; // do not update for the current connectivity already treated. And if you do : cycle in graph.
+    }
+    m_mesh_graph->addAlgorithm(
+      Neo::MeshKernel::InProperty{ target_family, _isolatedItemLidsPropertyName(target_family, connected_family) },
+      Neo::MeshKernel::OutProperty{ source_family, connectivity_unique_name },
+      "UpdateConnectivity"+connectivity_unique_name+"WithIsolatedItemRemovalIn"+target_family.name(),
+      [rank(m_rank),connectivity_unique_name,&source_family,&target_family](
+        Neo::MeshScalarPropertyT<Neo::utils::Int32> const& target_family_isolated_items,
+        Neo::MeshArrayPropertyT<Neo::utils::Int32>& connectivity) {
+        // update with target modification
+        Neo::printer(rank) << "Algorithm: update " << connectivity_unique_name << " with isolated items removal in target family " << target_family.name() << Neo::endline;
+        MeshArrayPropertyT<utils::Int32> null_item_connected;
+        auto source_item_range = source_family.all();
+        std::vector<int> sizes(connectivity.size() ,0);
+        std::vector<Neo::utils::Int32> null_item_connected_data;
+        // std::vector<Neo::utils::Int32> source_item_connected_to_null_item;
+        null_item_connected_data.reserve(source_family.nbElements());
+        // source_item_connected_to_null_item.reserve(source_family.nbElements());
+        for (auto item : source_item_range) {
+          auto connected_items = connectivity[item];
+          auto connected_item_index = 0;
+          for (auto& connected_item : connected_items) {
+            if (connected_item != utils::NULL_ITEM_LID && target_family_isolated_items[connected_item] == 1) {
+              connected_item = utils::NULL_ITEM_LID;
+              sizes.at(item)++;
+              null_item_connected_data.push_back(connected_item_index);
+            }
+            ++connected_item_index;
+          }
+        }
+        // Update connectivity
+        null_item_connected.init(sizes,null_item_connected_data);
+        connectivity.removeValues(null_item_connected);
+        connectivity.debugPrint(rank);
+      },Neo::MeshKernel::AlgorithmPropertyGraph::AlgorithmPersistence::KeepAfterExecution);
+  }
 }
 
 /*-----------------------------------------------------------------------------*/
