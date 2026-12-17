@@ -1003,3 +1003,97 @@ TEST(NeoMeshAPITest,ChangeConnectivityKeepingExistingValues) {
   EXPECT_TRUE(std::ranges::equal(connectivity_with_add_unexisting_item.sizes(),ref_sizes));
 
 }
+
+TEST(NeoMeshAPITest,UpdateConnectivityOfIsolatedRemovedItems) {
+  auto mesh = Neo::Mesh{ "UpdateConnectivityOfIsolatedRemovedItems" };
+  auto& cell_family = mesh.addFamily(Neo::ItemKind::IK_Cell, "cell_family");
+  auto& node_family = mesh.addFamily(Neo::ItemKind::IK_Node, "node_family");
+  auto& edge_family = mesh.addFamily(Neo::ItemKind::IK_Edge, "edge_family");
+  /*std::vector<Neo::utils::Int64> cell_uids{ 0, 1 };
+  std::vector<Neo::utils::Int64> node_uids{ 0, 1, 2, 3, 4, 5 };
+  std::vector<Neo::utils::Int64> edge_uids{ 0, 1, 2, 3, 4, 5, 6 };
+  std::vector<Neo::utils::Int64> cell_nodes{ 0, 1, 2, 3, 1, 4, 5, 2 };
+  std::vector<Neo::utils::Int64> cell_edges{ 0, 1, 2, 3, 4, 5, 6, 1 };
+  std::vector<Neo::utils::Int64> edge_nodes{ 0, 1, 1, 2, 2, 3, 3, 0, 1, 4, 4, 5, 5, 2};
+  std::vector<Neo::utils::Int64> node_edges{ 0, 3, 0, 1, 4, 1, 2, 6, 2, 3, 4, 5, 5, 6};*/
+  std::vector<Neo::utils::Int64> cell_uids{ 0};
+  std::vector<Neo::utils::Int64> node_uids{ 0, 1, 2, 3 };
+  std::vector<Neo::utils::Int64> edge_uids{ 0, 1, 2, 3 };
+  std::vector<Neo::utils::Int64> cell_nodes{ 0, 1, 2, 3 };
+  std::vector<Neo::utils::Int64> cell_edges{ 0, 1, 2, 3 };
+  std::vector<Neo::utils::Int64> edge_nodes{ 0, 1, 1, 2, 2, 3, 3, 0};
+  std::vector<Neo::utils::Int64> node_edges{ 0, 3, 0, 1, 1, 2, 2, 3};
+  auto future_cells = Neo::FutureItemRange{};
+  auto future_nodes = Neo::FutureItemRange{};
+  auto future_edges = Neo::FutureItemRange{};
+  mesh.scheduleAddItems(cell_family, cell_uids, future_cells);
+  mesh.scheduleAddItems(node_family, node_uids, future_nodes);
+  mesh.scheduleAddItems(edge_family, edge_uids, future_edges);
+  // Add in two identical connectivities
+  mesh.scheduleAddConnectivity(cell_family, future_cells, node_family, 4,
+                               cell_nodes, "cell_to_nodes");
+  mesh.scheduleAddConnectivity(cell_family, future_cells, edge_family, 4,
+                             cell_edges, "cell_to_edges");
+  mesh.scheduleAddConnectivity(node_family, future_nodes, edge_family, 2,
+                             node_edges, "node_to_edges");
+  mesh.scheduleAddConnectivity(edge_family, future_edges, node_family, 2,
+                             edge_nodes, "edge_to_nodes");
+  // We want nodes and edges to be removed by cell removal : we need to connect them to cells
+  mesh.scheduleAddConnectivity(edge_family, future_edges, cell_family, 1,
+                             {0,0,0,0}, "edge_to_cells");
+  mesh.scheduleAddConnectivity(node_family, future_nodes, cell_family, 1,
+                             {0,0,0,0}, "node_to_cells");
+  mesh.applyScheduledOperations();
+  // Remote the cell : will automatically remove isolated (no items in a connectivity target family) nodes and edges
+  mesh.scheduleRemoveItems(cell_family,{0});
+  mesh.applyScheduledOperations();
+  auto node_to_edges = mesh.getConnectivity(node_family,edge_family,"node_to_edges");
+  auto edge_to_nodes = mesh.getConnectivity(edge_family,node_family,"edge_to_nodes");
+  EXPECT_EQ(node_family.nbElements(),0);
+  EXPECT_EQ(edge_family.nbElements(),0);
+  // Connectivities should be removed
+  EXPECT_TRUE(node_to_edges.isEmpty());
+  EXPECT_TRUE(edge_to_nodes.isEmpty());
+  // Add again nodes and edges
+  mesh.scheduleAddItems(node_family, node_uids, future_nodes);
+  mesh.scheduleAddItems(edge_family, edge_uids, future_edges);
+  // Re-add connectivities
+  mesh.scheduleAddConnectivity(node_family, future_nodes, edge_family, 2,
+                             node_edges, "node_to_edges",Neo::Mesh::ConnectivityOperation::ModifyAndAddToExisting);
+  mesh.scheduleAddConnectivity(edge_family, future_edges, node_family, 2,
+                             edge_nodes, "edge_to_nodes", Neo::Mesh::ConnectivityOperation::ModifyAndAddToExisting);
+  mesh.applyScheduledOperations();
+  // Print connectivity : get uids in the creation order
+  // For edge to nodes
+  auto edge_lids = edge_family.itemUniqueIdsToLocalids(edge_uids);
+  std::vector<Neo::utils::Int32> connected_node_lids;
+  for (auto edge : edge_lids) {
+    for (auto connected_node : edge_to_nodes[edge]) {
+      connected_node_lids.push_back(connected_node);
+    }
+  }
+  auto connected_node_uids = mesh.uniqueIds(node_family, connected_node_lids);
+  std::cout << "Edge to nodes\n";
+  std::ranges::copy(connected_node_uids,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  std::cout << "Edge to nodes ref \n";
+  std::ranges::copy(edge_nodes,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  EXPECT_TRUE(std::ranges::equal(connected_node_uids,edge_nodes));
+  // For node to edges
+  auto node_lids = node_family.itemUniqueIdsToLocalids(node_uids);
+  std::vector<Neo::utils::Int32> connected_edge_lids;
+  for (auto node : node_lids) {
+    for (auto connected_edge : node_to_edges[node]) {
+      connected_edge_lids.push_back(connected_edge);
+    }
+  }
+  auto connected_edge_uids = mesh.uniqueIds(edge_family, connected_edge_lids);
+  std::cout << "Node to edges \n";
+  std::ranges::copy(connected_edge_uids,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  std::cout << "Node to edges ref \n";
+  std::ranges::copy(node_edges,std::ostream_iterator<Neo::utils::Int32>(std::cout, " "));
+  std::cout << "\n";
+  EXPECT_TRUE(std::ranges::equal(connected_edge_uids,node_edges));
+}
