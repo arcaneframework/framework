@@ -31,7 +31,10 @@
     <output>
       <variable>CellVariable</variable>
       <!--      <variable>FaceVariable</variable>-->
+      <variable>GhostPP</variable>
       <variable>NodeVariable</variable>
+      <variable>NodeGhostPP</variable>
+      <variable>FaceGhostPP</variable>
       <group>AllCells</group>
       <!--      <group>AllFaces</group>-->
     </output>
