@@ -281,6 +281,7 @@ TEST(NeoTestArrayProperty, test_mesh_array_property) {
   property.debugPrint();
   EXPECT_EQ(property.cumulatedSize(), 0);
   EXPECT_EQ(property.size(), 0);
+  EXPECT_TRUE(property.isEmpty());
 
   property.init({ 1, 1, 1, 1 }, { 10, 11, 12, 13 });
   EXPECT_EQ(property.cumulatedSize(), 4);
@@ -298,6 +299,7 @@ TEST(NeoTestArrayProperty, test_mesh_array_property) {
   property.debugPrint();
   EXPECT_EQ(property.cumulatedSize(), 0);
   EXPECT_EQ(property.size(), 0);
+  EXPECT_TRUE(property.isEmpty());
 }
 
 /*-----------------------------------------------------------------------------*/
