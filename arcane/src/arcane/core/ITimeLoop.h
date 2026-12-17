@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* ITimeLoop.h                                                 (C) 2000-2025 */
+/* ITimeLoop.h                                                 (C) 2000-2026 */
 /*                                                                           */
 /* Interface of a time loop.                                                 */
 /*---------------------------------------------------------------------------*/
@@ -116,6 +116,10 @@ class ARCANE_CORE_EXPORT ITimeLoop
 
   //! Configuration options
   virtual IConfiguration* configuration() = 0;
+
+  virtual StringCollection subLoops() const = 0;
+
+  virtual void setSubLoops(const StringCollection&) = 0;
 };
 
 /*---------------------------------------------------------------------------*/

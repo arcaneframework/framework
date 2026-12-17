@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* EntryPoint.h                                                (C) 2000-2025 */
+/* EntryPoint.h                                                (C) 2000-2026 */
 /*                                                                           */
 /* Module entry point.                                                       */
 /*---------------------------------------------------------------------------*/
@@ -127,6 +127,7 @@ class ARCANE_CORE_EXPORT EntryPoint
   Integer nbCall() const override { return m_nb_call; }
   String where() const override { return m_where; }
   int property() const override { return m_property; }
+  ISubTimeLoopMng* subTimeLoopMng() const override { return nullptr; }
 
  private:
 

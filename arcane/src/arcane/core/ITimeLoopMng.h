@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* ITimeLoopMng.h                                              (C) 2000-2025 */
+/* ITimeLoopMng.h                                              (C) 2000-2026 */
 /*                                                                           */
 /* Time loop manager interface.                                              */
 /*---------------------------------------------------------------------------*/
@@ -52,6 +52,30 @@ enum class eTimeLoopStopReason
   FinalTimeReached = 3,
   //! Stop because maximum number of iterations specified was reached.
   MaxIterationReached = 4
+};
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+class ISubTimeLoopMng
+{
+ public:
+
+  virtual ~ISubTimeLoopMng() = default;
+
+ public:
+
+  virtual ISubDomain* subDomain() const = 0;
+  virtual void stopComputeLoop() = 0;
+  virtual EntryPointCollection loopEntryPoints() = 0;
+  virtual EntryPointCollection usedTimeLoopEntryPoints() = 0;
+  virtual ITimeLoop* usedTimeLoop() const = 0;
+  virtual void doExecNextEntryPoint(bool& is_last) = 0;
+  virtual IEntryPoint* nextEntryPoint() = 0;
+
+  virtual IEntryPoint* currentEntryPoint() = 0;
+  virtual Integer nbLoop() const = 0;
+  virtual Integer nbLoopTotal() const = 0;
 };
 
 /*---------------------------------------------------------------------------*/
@@ -297,6 +321,8 @@ class ITimeLoopMng
    * is not stopping.
    */
   virtual eTimeLoopStopReason stopReason() const = 0;
+
+  virtual ISubTimeLoopMng* currentSubLoop() const = 0;
 };
 
 /*---------------------------------------------------------------------------*/

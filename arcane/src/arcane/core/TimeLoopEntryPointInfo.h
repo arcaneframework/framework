@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* TimeLoopEntryPointInfo.h                                    (C) 2000-2022 */
+/* TimeLoopEntryPointInfo.h                                    (C) 2000-2026 */
 /*                                                                           */
 /* Information about a time loop entry point.                                */
 /*---------------------------------------------------------------------------*/
@@ -42,11 +42,17 @@ class TimeLoopEntryPointInfo
   : m_name(aname)
   , m_modules_depend(modules_depend)
   {}
+  TimeLoopEntryPointInfo(const String& aname, const StringList& modules_depend, bool sub_loop)
+  : m_name(aname)
+  , m_modules_depend(modules_depend)
+  , m_sub_loop(sub_loop)
+  {}
 
  public:
 
   const String& name() const { return m_name; }
   const StringList& modulesDepend() const { return m_modules_depend; }
+  bool subLoop() const { return m_sub_loop; }
 
   bool operator==(const TimeLoopEntryPointInfo& rhs) const
   {
@@ -64,6 +70,7 @@ class TimeLoopEntryPointInfo
 
   String m_name;
   StringList m_modules_depend;
+  bool m_sub_loop = false;
 };
 
 /*---------------------------------------------------------------------------*/

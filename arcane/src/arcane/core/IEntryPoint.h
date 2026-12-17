@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* IEntryPoint.h                                               (C) 2000-2025 */
+/* IEntryPoint.h                                               (C) 2000-2026 */
 /*                                                                           */
 /* Interface of a module entry point.                                        */
 /*---------------------------------------------------------------------------*/
@@ -23,6 +23,7 @@
 namespace Arcane
 {
 class IModule;
+class ISubTimeLoopMng;
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -149,6 +150,8 @@ class ARCANE_CORE_EXPORT IEntryPoint
 
   //! Returns the properties of the entry point.
   virtual int property() const = 0;
+
+  virtual ISubTimeLoopMng* subTimeLoopMng() const = 0;
 };
 
 /*---------------------------------------------------------------------------*/
