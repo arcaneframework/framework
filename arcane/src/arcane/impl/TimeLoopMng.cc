@@ -146,6 +146,11 @@ namespace
     bool m_verif_same_parallel = false;
 
     eVariableComparerComputeDifferenceMethod m_compute_diff_method = eVariableComparerComputeDifferenceMethod::Relative;
+
+    List<ISubTimeLoopMng*> m_sub_loop_call;
+
+    IBackwardMng* m_backward_mng = nullptr; //!< Backward manager;
+
   };
 }
 
@@ -178,6 +183,60 @@ class SubTimeLoopMng
   EntryPointCollection loopEntryPoints() override { return m_storage.m_loop_entry_points; }
   EntryPointCollection usedTimeLoopEntryPoints() override { return m_storage.m_used_time_loop_entry_points; }
   ITimeLoop* usedTimeLoop() const override { return m_used_time_loop; }
+
+
+  int doOneIteration(Integer& index) override
+  {
+    m_nb_loop = 0;
+
+    m_common.m_sub_loop_call.add(this);
+
+    bool is_end = false;
+    while (!is_end) {
+      for (EntryPointList::Enumerator i(m_storage.m_loop_entry_points); ++i; ++index) {
+        IEntryPoint* ep = *i;
+
+        if (ep->subTimeLoopMng() != nullptr) {
+          m_storage.m_current_entry_point_ptr = ep;
+          ep->subTimeLoopMng()->doOneIteration(index);
+          m_storage.m_current_entry_point_ptr = nullptr;
+          continue;
+        }
+        IModule* mod = ep->module();
+        if (mod && mod->disabled()) {
+          continue;
+          //warning() << "MODULE " << mod->name() << " is disabled";
+        }
+
+        try {
+          _execOneEntryPoint(ep, index, true);
+        }
+        catch (const GoBackwardException&) {
+          m_common.m_backward_mng->goBackward();
+        }
+        catch (...) { // Catch any other exception
+          throw;
+        }
+        if (m_common.m_backward_mng->isBackwardEnabled()) {
+          break;
+        }
+      }
+
+      m_nb_loop++;
+      m_nb_loop_total++;
+
+      if (m_stop_compute) {
+        m_stop_compute = false;
+        is_end = true;
+      }
+    }
+
+    m_common.m_sub_loop_call.removeAt(m_common.m_sub_loop_call.count()-1);
+    return 0;
+  }
+
+
+
   void doExecNextEntryPoint(bool& is_last) override
   {
     if (!m_used_time_loop)
@@ -193,7 +252,7 @@ class SubTimeLoopMng
     if (m_storage.m_current_entry_point >= cl.count())
       m_storage.m_current_entry_point = 0;
 
-    _execOneEntryPoint(cl[m_storage.m_current_entry_point], m_storage);
+    _execOneEntryPoint(cl[m_storage.m_current_entry_point]);
 
     ++m_storage.m_current_entry_point;
 
@@ -208,23 +267,150 @@ class SubTimeLoopMng
     return cl[m_storage.m_current_entry_point];
   }
 
+  void execInitEntryPoints(bool is_continue) override
+  {
+    m_common.m_sub_loop_call.add(this);
+
+    String where = (is_continue) ? IEntryPoint::WContinueInit : IEntryPoint::WStartInit;
+
+    for (EntryPointList::Enumerator i(m_storage.m_init_entry_points); ++i;) {
+      IEntryPoint* ic = *i;
+      if (ic->subTimeLoopMng() == nullptr) {
+        if (ic->where() == IEntryPoint::WInit || ic->where() == where)
+          _execOneEntryPoint(ic);
+      }
+      else {
+        m_storage.m_current_entry_point_ptr = ic;
+        ic->subTimeLoopMng()->execInitEntryPoints(is_continue);
+        m_storage.m_current_entry_point_ptr = nullptr;
+      }
+    }
+
+    m_common.m_sub_loop_call.removeAt(m_common.m_sub_loop_call.count()-1);
+  }
+
+  void execExitEntryPoints() override
+  {
+    m_common.m_sub_loop_call.add(this);
+
+    for (EntryPointList::Enumerator i(m_storage.m_exit_entry_points); ++i;) {
+      IEntryPoint* ic = *i;
+      if (ic->subTimeLoopMng() == nullptr) {
+        _execOneEntryPoint(ic);
+      }
+      else {
+        m_storage.m_current_entry_point_ptr = ic;
+        ic->subTimeLoopMng()->execExitEntryPoints();
+        m_storage.m_current_entry_point_ptr = nullptr;
+      }
+    }
+
+    m_common.m_sub_loop_call.removeAt(m_common.m_sub_loop_call.count()-1);
+  }
+
+  void execRestoreEntryPoints() override
+  {
+    m_common.m_sub_loop_call.add(this);
+
+    for (EntryPointList::Enumerator i(m_storage.m_restore_entry_points); ++i;) {
+      IEntryPoint* ic = *i;
+      if (ic->subTimeLoopMng() == nullptr) {
+        _execOneEntryPoint(ic);
+      }
+      else {
+        m_storage.m_current_entry_point_ptr = ic;
+        ic->subTimeLoopMng()->execRestoreEntryPoints();
+        m_storage.m_current_entry_point_ptr = nullptr;
+      }
+    }
+
+    m_common.m_sub_loop_call.removeAt(m_common.m_sub_loop_call.count()-1);
+  }
+
+  void execBuildEntryPoints() override
+  {
+    m_common.m_sub_loop_call.add(this);
+
+    for (EntryPointList::Enumerator i(m_storage.m_build_entry_points); ++i;) {
+      IEntryPoint* ic = *i;
+      if (ic->subTimeLoopMng() == nullptr) {
+        if (ic->where() == IEntryPoint::WBuild)
+          _execOneEntryPoint(ic);
+      }
+      else {
+        m_storage.m_current_entry_point_ptr = ic;
+        ic->subTimeLoopMng()->execBuildEntryPoints();
+        m_storage.m_current_entry_point_ptr = nullptr;
+      }
+    }
+
+    m_common.m_sub_loop_call.removeAt(m_common.m_sub_loop_call.count()-1);
+  }
+
+
+  void execOnMeshChangedEntryPoints() override
+  {
+    m_common.m_sub_loop_call.add(this);
+
+    for (EntryPointList::Enumerator i(m_storage.m_on_mesh_changed_entry_points); ++i;) {
+      IEntryPoint* ic = *i;
+      if (ic->subTimeLoopMng() == nullptr) {
+        info() << "Execute: " << ic->name();
+        _execOneEntryPoint(ic);
+      }
+      else {
+        m_storage.m_current_entry_point_ptr = ic;
+        ic->subTimeLoopMng()->execOnMeshChangedEntryPoints();
+        m_storage.m_current_entry_point_ptr = nullptr;
+      }
+    }
+
+    m_common.m_sub_loop_call.removeAt(m_common.m_sub_loop_call.count()-1);
+  }
+
+
+  void execOnMeshRefinementEntryPoints() override
+  {
+    m_common.m_sub_loop_call.add(this);
+
+    for (EntryPointList::Enumerator i(m_storage.m_on_mesh_refinement_entry_points); ++i;) {
+      IEntryPoint* ic = *i;
+      if (ic->subTimeLoopMng() == nullptr) {
+        info() << "Execute: " << ic->name();
+        _execOneEntryPoint(ic);
+      }
+      else {
+        m_storage.m_current_entry_point_ptr = ic;
+        ic->subTimeLoopMng()->execOnMeshRefinementEntryPoints();
+        m_storage.m_current_entry_point_ptr = nullptr;
+      }
+    }
+
+    m_common.m_sub_loop_call.removeAt(m_common.m_sub_loop_call.count()-1);
+  }
+
+
   IEntryPoint* currentEntryPoint() override { return m_storage.m_current_entry_point_ptr; }
   Integer nbLoop() const override { return m_nb_loop; }
   Integer nbLoopTotal() const override { return m_nb_loop_total; }
 
  private:
 
-  void _execOneEntryPoint(IEntryPoint* ic, TimeLoopMngStorage& time_loop_mng_common, Integer index = 0, bool do_verif = false)
+  void _execOneEntryPoint(IEntryPoint* ic, Integer index = 0, bool do_verif = false)
   {
     ARCANE_ASSERT((ic->subTimeLoopMng() == nullptr), ("_execOneEntryPoint() with subEntryPoint"));
-    time_loop_mng_common.m_current_entry_point_ptr = ic;
+    m_storage.m_current_entry_point_ptr = ic;
     m_storage.m_observables[eTimeLoopEventType::BeginEntryPoint]->notifyAllObservers();
     ic->executeEntryPoint();
     m_storage.m_observables[eTimeLoopEventType::EndEntryPoint]->notifyAllObservers();
-    time_loop_mng_common.m_current_entry_point_ptr = nullptr;
+    m_storage.m_current_entry_point_ptr = nullptr;
     if (m_common.m_verification_at_entry_point && !m_common.m_verification_only_at_exit)
       _checkVerif(ic->name(), index, do_verif);
   }
+
+
+
+
 
   void _checkVerif(const String& entry_point_name, Integer index, bool do_verif)
   {
@@ -478,11 +664,8 @@ class TimeLoopMng
   ISubDomain* subDomain() const override { return m_sub_domain; }
 
   void execExitEntryPoints() override;
-  void execExitSubEntryPoints(IEntryPoint* ic);
   void execBuildEntryPoints() override;
-  void execBuildSubEntryPoints(IEntryPoint* ic);
   void execInitEntryPoints(bool is_continue) override;
-  void execInitSubEntryPoints(IEntryPoint* ic, bool is_continue);
   void stopComputeLoop(bool is_final_time, bool has_error) override;
   bool finalTimeReached() const override { return m_final_time_reached; }
   Real cpuTimeUsed() const override;
@@ -504,15 +687,15 @@ class TimeLoopMng
 
   void setBackwardMng(IBackwardMng* backward_mng) override;
   // Attention, may return NULL
-  IBackwardMng* getBackwardMng() const override { return m_backward_mng; }
+  IBackwardMng* getBackwardMng() const override { return m_common.m_backward_mng; }
 
   void goBackward() override;
   bool isDoingBackward() override;
   void setBackwardSavePeriod(Integer n) override
   {
-    if (!m_backward_mng)
+    if (!m_common.m_backward_mng)
       _createOwnDefaultBackwardMng();
-    m_backward_mng->setSavePeriod(n);
+    m_common.m_backward_mng->setSavePeriod(n);
   }
 
   void setVerificationActive(bool is_active) override { m_verification_active = is_active; }
@@ -535,11 +718,8 @@ class TimeLoopMng
  public:
 
   void execRestoreEntryPoints();
-  void execRestoreSubEntryPoints(IEntryPoint* ic);
   void execOnMeshChangedEntryPoints() override;
-  void execOnMeshChangedSubEntryPoints(IEntryPoint* ic);
   void execOnMeshRefinementEntryPoints() override;
-  void execOnMeshRefinementSubEntryPoints(IEntryPoint* ic);
 
   ITraceMng* traceMng() { return m_sub_domain->traceMng(); }
 
@@ -601,7 +781,6 @@ class TimeLoopMng
 
   TimeLoopList m_used_sub_loops;
 
-  List<ISubTimeLoopMng*> m_sub_loop_call;
 
   bool m_stop_time_loop;
   bool m_stop_has_error;
@@ -610,7 +789,6 @@ class TimeLoopMng
   bool m_verification_active;
 
 
-  IBackwardMng* m_backward_mng; //!< Backward manager;
   bool m_my_own_backward_mng;
 
   ModuleStateMap m_module_state_list; //! State of all referenced modules
@@ -633,7 +811,7 @@ class TimeLoopMng
 
  private:
 
-  void _execOneEntryPoint(IEntryPoint* ic, TimeLoopMngStorage& time_loop_mng_storage, Integer index_value = 0, bool do_verif = false);
+  void _execOneEntryPoint(IEntryPoint* ic, Integer index_value = 0, bool do_verif = false);
   void _dumpTimeInfos(JSONWriter& json_writer);
   void _resetTimer() const;
   void _checkVerif(const String& entry_point_name, Integer index, bool do_verif);
@@ -645,7 +823,6 @@ class TimeLoopMng
   void _createSingletonServices(IServiceLoader* service_loader, ITimeLoop* time_loop);
   void _subLoopOfLoop(ITimeLoop* loop, std::map<ITimeLoop*, Int8>& colors);
   void _processAndAddExecuteSubLoopEntryPoints();
-  void _doOneSubIteration(IEntryPoint* ep, Integer& index);
 };
 
 /*---------------------------------------------------------------------------*/
@@ -672,7 +849,6 @@ TimeLoopMng(ISubDomain* sd)
 , m_stop_has_error(false)
 , m_final_time_reached(false)
 , m_verification_active(false)
-, m_backward_mng(nullptr)
 , m_my_own_backward_mng(false)
 , m_message_class_name("TimeLoopMng")
 , m_alarm_timer_value(0)
@@ -712,7 +888,7 @@ TimeLoopMng::
   }
 
   if (m_my_own_backward_mng)
-    delete m_backward_mng;
+    delete m_common.m_backward_mng;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -827,8 +1003,8 @@ build()
 void TimeLoopMng::
 _createOwnDefaultBackwardMng()
 {
-  m_backward_mng = new DefaultBackwardMng(traceMng(), subDomain());
-  m_backward_mng->init();
+  m_common.m_backward_mng = new DefaultBackwardMng(traceMng(), subDomain());
+  m_common.m_backward_mng->init();
   m_my_own_backward_mng = true;
 }
 
@@ -840,14 +1016,14 @@ setBackwardMng(IBackwardMng* backward_mng)
 {
   ARCANE_ASSERT((backward_mng), ("IBackwardMng pointer null"));
 
-  if (m_backward_mng) {
+  if (m_common.m_backward_mng) {
     // Destroys the old manager if we created it.
     if (m_my_own_backward_mng)
-      delete m_backward_mng;
+      delete m_common.m_backward_mng;
     ARCANE_FATAL("Backward manager already set");
   }
 
-  m_backward_mng = backward_mng;
+  m_common.m_backward_mng = backward_mng;
   m_my_own_backward_mng = false;
 }
 
@@ -860,7 +1036,7 @@ execInitEntryPoints(bool is_continue)
   Timer::Action ts_action(m_sub_domain, "InitEntryPoints");
   info() << "-- Executing init entry points";
 
-  ARCANE_ASSERT((m_sub_loop_call.empty()), ("m_sub_loop_call not empty"));
+  ARCANE_ASSERT((m_common.m_sub_loop_call.empty()), ("m_common.m_sub_loop_call not empty"));
 
   String where = (is_continue) ? IEntryPoint::WContinueInit : IEntryPoint::WStartInit;
 
@@ -868,40 +1044,14 @@ execInitEntryPoints(bool is_continue)
     IEntryPoint* ic = *i;
     if (ic->subTimeLoopMng() == nullptr) {
       if (ic->where() == IEntryPoint::WInit || ic->where() == where)
-        _execOneEntryPoint(ic, m_storage);
+        _execOneEntryPoint(ic);
     }
     else {
       m_storage.m_current_entry_point_ptr = ic;
-      execInitSubEntryPoints(ic, is_continue);
+      ic->subTimeLoopMng()->execInitEntryPoints(is_continue);
       m_storage.m_current_entry_point_ptr = nullptr;
     }
   }
-}
-
-void TimeLoopMng::
-execInitSubEntryPoints(IEntryPoint* ic, bool is_continue)
-{
-  if (ic->subTimeLoopMng() == nullptr) {
-    ARCANE_FATAL("TODO msg");
-  }
-
-  m_sub_loop_call.add(ic->subTimeLoopMng());
-  auto* sub_time_loop = dynamic_cast<SubTimeLoopMng*>(ic->subTimeLoopMng());
-  for (EntryPointList::Enumerator j(sub_time_loop->m_storage.m_init_entry_points); ++j;) {
-    IEntryPoint* jc = *j;
-    if (jc->subTimeLoopMng() == nullptr) {
-      String where = (is_continue) ? IEntryPoint::WContinueInit : IEntryPoint::WStartInit;
-      if (jc->where() == IEntryPoint::WInit || jc->where() == where)
-        _execOneEntryPoint(jc, sub_time_loop->m_storage);
-    }
-    else {
-      sub_time_loop->m_storage.m_current_entry_point_ptr = jc;
-      execInitSubEntryPoints(jc, is_continue);
-      sub_time_loop->m_storage.m_current_entry_point_ptr = nullptr;
-    }
-  }
-  m_sub_loop_call.removeAt(m_sub_loop_call.count()-1);
-
 }
 
 /*---------------------------------------------------------------------------*/
@@ -913,46 +1063,20 @@ execBuildEntryPoints()
   Timer::Action ts_action(m_sub_domain, "BuildEntryPoints");
   info() << "-- Executing build entry points";
 
-  ARCANE_ASSERT((m_sub_loop_call.empty()), ("m_sub_loop_call not empty"));
+  ARCANE_ASSERT((m_common.m_sub_loop_call.empty()), ("m_common.m_sub_loop_call not empty"));
 
   for (EntryPointList::Enumerator i(m_storage.m_build_entry_points); ++i;) {
     IEntryPoint* ic = *i;
     if (ic->subTimeLoopMng() == nullptr) {
       if (ic->where() == IEntryPoint::WBuild)
-        _execOneEntryPoint(ic, m_storage);
+        _execOneEntryPoint(ic);
     }
     else {
       m_storage.m_current_entry_point_ptr = ic;
-      execBuildSubEntryPoints(ic);
+      ic->subTimeLoopMng()->execBuildEntryPoints();
       m_storage.m_current_entry_point_ptr = nullptr;
     }
   }
-}
-
-
-void TimeLoopMng::
-execBuildSubEntryPoints(IEntryPoint* ic)
-{
-  if (ic->subTimeLoopMng() == nullptr) {
-    ARCANE_FATAL("TODO msg");
-  }
-
-  m_sub_loop_call.add(ic->subTimeLoopMng());
-  auto* sub_time_loop = dynamic_cast<SubTimeLoopMng*>(ic->subTimeLoopMng());
-  for (EntryPointList::Enumerator j(sub_time_loop->m_storage.m_build_entry_points); ++j;) {
-    IEntryPoint* jc = *j;
-
-    if (jc->subTimeLoopMng() == nullptr) {
-      if (jc->where() == IEntryPoint::WBuild)
-        _execOneEntryPoint(jc, sub_time_loop->m_storage);
-    }
-    else {
-      sub_time_loop->m_storage.m_current_entry_point_ptr = jc;
-      execBuildSubEntryPoints(jc);
-      sub_time_loop->m_storage.m_current_entry_point_ptr = nullptr;
-    }
-  }
-  m_sub_loop_call.removeAt(m_sub_loop_call.count()-1);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -961,10 +1085,10 @@ execBuildSubEntryPoints(IEntryPoint* ic)
 ISubTimeLoopMng* TimeLoopMng::
 currentSubLoop() const
 {
-  if (m_sub_loop_call.empty()) {
+  if (m_common.m_sub_loop_call.empty()) {
     return nullptr;
   }
-  return m_sub_loop_call[m_sub_loop_call.count()-1];
+  return m_common.m_sub_loop_call[m_common.m_sub_loop_call.count()-1];
 }
 
 /*---------------------------------------------------------------------------*/
@@ -976,42 +1100,19 @@ execRestoreEntryPoints()
   Timer::Action ts_action(m_sub_domain, "RestoreEntryPoints");
   info() << "-- Executing restore entry points";
 
-  ARCANE_ASSERT((m_sub_loop_call.empty()), ("m_sub_loop_call not empty"));
+  ARCANE_ASSERT((m_common.m_sub_loop_call.empty()), ("m_common.m_sub_loop_call not empty"));
 
   for (EntryPointList::Enumerator i(m_storage.m_restore_entry_points); ++i;) {
     IEntryPoint* ic = *i;
     if (ic->subTimeLoopMng() == nullptr) {
-      _execOneEntryPoint(ic, m_storage);
+      _execOneEntryPoint(ic);
     }
     else {
       m_storage.m_current_entry_point_ptr = ic;
-      execRestoreSubEntryPoints(ic);
+      ic->subTimeLoopMng()->execRestoreEntryPoints();
       m_storage.m_current_entry_point_ptr = nullptr;
     }
   }
-}
-
-void TimeLoopMng::
-execRestoreSubEntryPoints(IEntryPoint* ic)
-{
-  if (ic->subTimeLoopMng() == nullptr)  {
-    ARCANE_FATAL("TODO msg");
-  }
-
-  m_sub_loop_call.add(ic->subTimeLoopMng());
-  auto* sub_time_loop = dynamic_cast<SubTimeLoopMng*>(ic->subTimeLoopMng());
-  for (EntryPointList::Enumerator j(sub_time_loop->m_storage.m_restore_entry_points); ++j;) {
-    IEntryPoint* jc = *j;
-    if (jc->subTimeLoopMng() == nullptr) {
-      _execOneEntryPoint(jc, sub_time_loop->m_storage);
-    }
-    else {
-      sub_time_loop->m_storage.m_current_entry_point_ptr = jc;
-      execRestoreSubEntryPoints(jc);
-      sub_time_loop->m_storage.m_current_entry_point_ptr = nullptr;
-    }
-  }
-  m_sub_loop_call.removeAt(m_sub_loop_call.count()-1);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1023,44 +1124,20 @@ execOnMeshChangedEntryPoints()
   Timer::Action ts_action(m_sub_domain, "OnMeshChangedEntryPoints");
   info() << "-- Executing entry points after mesh change";
 
-  ARCANE_ASSERT((m_sub_loop_call.empty()), ("m_sub_loop_call not empty"));
+  ARCANE_ASSERT((m_common.m_sub_loop_call.empty()), ("m_common.m_sub_loop_call not empty"));
 
   for (EntryPointList::Enumerator i(m_storage.m_on_mesh_changed_entry_points); ++i;) {
     IEntryPoint* ic = *i;
     if (ic->subTimeLoopMng() == nullptr) {
       info() << "Execute: " << ic->name();
-      _execOneEntryPoint(ic, m_storage);
+      _execOneEntryPoint(ic);
     }
     else {
       m_storage.m_current_entry_point_ptr = ic;
-      execOnMeshChangedSubEntryPoints(ic);
+      ic->subTimeLoopMng()->execOnMeshChangedEntryPoints();
       m_storage.m_current_entry_point_ptr = nullptr;
     }
   }
-}
-
-void TimeLoopMng::
-execOnMeshChangedSubEntryPoints(IEntryPoint* ic)
-{
-  if (ic->subTimeLoopMng() == nullptr) {
-    ARCANE_FATAL("TODO msg");
-  }
-
-  m_sub_loop_call.add(ic->subTimeLoopMng());
-  auto* sub_time_loop = dynamic_cast<SubTimeLoopMng*>(ic->subTimeLoopMng());
-  for (EntryPointList::Enumerator j(sub_time_loop->m_storage.m_on_mesh_changed_entry_points); ++j;) {
-    IEntryPoint* jc = *j;
-    if (jc->subTimeLoopMng() == nullptr) {
-      info() << "Execute: " << jc->name();
-      _execOneEntryPoint(jc, sub_time_loop->m_storage);
-    }
-    else {
-      sub_time_loop->m_storage.m_current_entry_point_ptr = jc;
-      execOnMeshChangedSubEntryPoints(jc);
-      sub_time_loop->m_storage.m_current_entry_point_ptr = nullptr;
-    }
-  }
-  m_sub_loop_call.removeAt(m_sub_loop_call.count()-1);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1072,44 +1149,20 @@ execOnMeshRefinementEntryPoints()
   Timer::Action ts_action(m_sub_domain, "OnMeshRefinementEntryPoints");
   info() << "-- Executing entry points after mesh refinement";
 
-  ARCANE_ASSERT((m_sub_loop_call.empty()), ("m_sub_loop_call not empty"));
+  ARCANE_ASSERT((m_common.m_sub_loop_call.empty()), ("m_common.m_sub_loop_call not empty"));
 
   for (EntryPointList::Enumerator i(m_storage.m_on_mesh_refinement_entry_points); ++i;) {
     IEntryPoint* ic = *i;
     if (ic->subTimeLoopMng() == nullptr) {
       info() << "Execute: " << ic->name();
-      _execOneEntryPoint(ic, m_storage);
+      _execOneEntryPoint(ic);
     }
     else {
       m_storage.m_current_entry_point_ptr = ic;
-      execOnMeshRefinementSubEntryPoints(ic);
+      ic->subTimeLoopMng()->execOnMeshRefinementEntryPoints();
       m_storage.m_current_entry_point_ptr = nullptr;
     }
   }
-}
-
-void TimeLoopMng::
-execOnMeshRefinementSubEntryPoints(IEntryPoint* ic)
-{
-  if (ic->subTimeLoopMng() == nullptr) {
-    ARCANE_FATAL("TODO msg");
-  }
-
-  m_sub_loop_call.add(ic->subTimeLoopMng());
-  auto* sub_time_loop = dynamic_cast<SubTimeLoopMng*>(ic->subTimeLoopMng());
-  for (EntryPointList::Enumerator j(sub_time_loop->m_storage.m_on_mesh_refinement_entry_points); ++j;) {
-    IEntryPoint* jc = *j;
-    if (jc->subTimeLoopMng() == nullptr) {
-      info() << "Execute: " << jc->name();
-      _execOneEntryPoint(jc, sub_time_loop->m_storage);
-    }
-    else {
-      sub_time_loop->m_storage.m_current_entry_point_ptr = jc;
-      execOnMeshRefinementSubEntryPoints(jc);
-      sub_time_loop->m_storage.m_current_entry_point_ptr = nullptr;
-    }
-  }
-  m_sub_loop_call.removeAt(m_sub_loop_call.count()-1);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1121,16 +1174,16 @@ execExitEntryPoints()
   Timer::Action ts_action(m_sub_domain, "ExitEntryPoints");
   info() << "-- Executing terminal entry points";
 
-  ARCANE_ASSERT((m_sub_loop_call.empty()), ("m_sub_loop_call not empty"));
+  ARCANE_ASSERT((m_common.m_sub_loop_call.empty()), ("m_common.m_sub_loop_call not empty"));
 
   for (EntryPointList::Enumerator i(m_storage.m_exit_entry_points); ++i;) {
     IEntryPoint* ic = *i;
     if (ic->subTimeLoopMng() == nullptr) {
-      _execOneEntryPoint(ic, m_storage);
+      _execOneEntryPoint(ic);
     }
     else {
       m_storage.m_current_entry_point_ptr = ic;
-      execExitSubEntryPoints(ic);
+      ic->subTimeLoopMng()->execExitEntryPoints();
       m_storage.m_current_entry_point_ptr = nullptr;
     }
   }
@@ -1153,42 +1206,18 @@ execExitEntryPoints()
   }
 }
 
-void TimeLoopMng::
-execExitSubEntryPoints(IEntryPoint* ic)
-{
-  if (ic->subTimeLoopMng() == nullptr) {
-    ARCANE_FATAL("TODO msg");
-  }
-
-  m_sub_loop_call.add(ic->subTimeLoopMng());
-  auto* sub_time_loop = dynamic_cast<SubTimeLoopMng*>(ic->subTimeLoopMng());
-  for (EntryPointList::Enumerator j(sub_time_loop->m_storage.m_exit_entry_points); ++j;) {
-    IEntryPoint* jc = *j;
-    if (jc->subTimeLoopMng() == nullptr) {
-      _execOneEntryPoint(jc, sub_time_loop->m_storage);
-    }
-    else {
-      sub_time_loop->m_storage.m_current_entry_point_ptr = jc;
-      execExitSubEntryPoints(jc);
-      sub_time_loop->m_storage.m_current_entry_point_ptr = nullptr;
-    }
-  }
-
-  m_sub_loop_call.removeAt(m_sub_loop_call.count()-1);
-}
-
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
 void TimeLoopMng::
-_execOneEntryPoint(IEntryPoint* ic, TimeLoopMngStorage& time_loop_mng_storage, Integer index, bool do_verif)
+_execOneEntryPoint(IEntryPoint* ic, Integer index, bool do_verif)
 {
   ARCANE_ASSERT((ic->subTimeLoopMng() == nullptr), ("_execOneEntryPoint() with subEntryPoint"));
-  time_loop_mng_storage.m_current_entry_point_ptr = ic;
-  time_loop_mng_storage.m_observables[eTimeLoopEventType::BeginEntryPoint]->notifyAllObservers();
+  m_storage.m_current_entry_point_ptr = ic;
+  m_storage.m_observables[eTimeLoopEventType::BeginEntryPoint]->notifyAllObservers();
   ic->executeEntryPoint();
-  time_loop_mng_storage.m_observables[eTimeLoopEventType::EndEntryPoint]->notifyAllObservers();
-  time_loop_mng_storage.m_current_entry_point_ptr = nullptr;
+  m_storage.m_observables[eTimeLoopEventType::EndEntryPoint]->notifyAllObservers();
+  m_storage.m_current_entry_point_ptr = nullptr;
   if (m_common.m_verification_at_entry_point && !m_common.m_verification_only_at_exit)
     _checkVerif(ic->name(), index, do_verif);
 }
@@ -1377,7 +1406,7 @@ doExecNextEntryPoint(bool& is_last)
   if (m_storage.m_current_entry_point >= cl.count())
     m_storage.m_current_entry_point = 0;
 
-  _execOneEntryPoint(cl[m_storage.m_current_entry_point], m_storage);
+  _execOneEntryPoint(cl[m_storage.m_current_entry_point]);
 
   ++m_storage.m_current_entry_point;
 
@@ -1430,10 +1459,10 @@ doOneIteration()
     return (+1);
   }
 
-  m_backward_mng->beginAction();
+  m_common.m_backward_mng->beginAction();
 
   // Restoration action
-  if (m_backward_mng->checkAndApplyRestore()) {
+  if (m_common.m_backward_mng->checkAndApplyRestore()) {
 
     execRestoreEntryPoints();
 
@@ -1449,9 +1478,9 @@ doOneIteration()
   }
 
   // Saving action
-  m_backward_mng->checkAndApplySave(mesh_partition_done);
+  m_common.m_backward_mng->checkAndApplySave(mesh_partition_done);
 
-  m_backward_mng->endAction();
+  m_common.m_backward_mng->endAction();
 
   {
     // Checks modules that are inactive over time
@@ -1481,6 +1510,7 @@ doOneIteration()
 
   // Executes each iteration entry point
   {
+    ARCANE_ASSERT((m_common.m_sub_loop_call.empty()), ("m_common.m_sub_loop_call not empty"));
     Integer index = 0;
     sd->timeStats()->notifyNewIterationLoop();
     Timer::Action ts_action(sd, "LoopEntryPoints");
@@ -1488,7 +1518,7 @@ doOneIteration()
       IEntryPoint* ep = *i;
       if (ep->subTimeLoopMng() != nullptr) {
         m_storage.m_current_entry_point_ptr = ep;
-        _doOneSubIteration(ep, index);
+        ep->subTimeLoopMng()->doOneIteration(index);
         m_storage.m_current_entry_point_ptr = nullptr;
         continue;
       }
@@ -1498,15 +1528,15 @@ doOneIteration()
         //warning() << "MODULE " << mod->name() << " is disabled";
       }
       try {
-        _execOneEntryPoint(ep, m_storage, index, true);
+        _execOneEntryPoint(ep, index, true);
       }
       catch (const GoBackwardException&) {
-        m_backward_mng->goBackward();
+        m_common.m_backward_mng->goBackward();
       }
       catch (...) { // Catch any other exception
         throw;
       }
-      if (m_backward_mng->isBackwardEnabled()) {
+      if (m_common.m_backward_mng->isBackwardEnabled()) {
         break;
       }
     }
@@ -1544,60 +1574,6 @@ doOneIteration()
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-void TimeLoopMng::
-_doOneSubIteration(IEntryPoint* ep0, Integer& index)
-{
-  SubTimeLoopMng* sub_time_loop = m_sub_time_loop_mngs_list[ep0->name()];
-  sub_time_loop->m_nb_loop = 0;
-
-  m_sub_loop_call.add(ep0->subTimeLoopMng());
-
-  bool is_end = false;
-  while (!is_end) {
-    for (EntryPointList::Enumerator i(sub_time_loop->m_storage.m_loop_entry_points); ++i; ++index) {
-      IEntryPoint* ep = *i;
-
-      if (ep->subTimeLoopMng() != nullptr) {
-        sub_time_loop->m_storage.m_current_entry_point_ptr = ep;
-        _doOneSubIteration(ep, index);
-        sub_time_loop->m_storage.m_current_entry_point_ptr = nullptr;
-        continue;
-      }
-      IModule* mod = ep->module();
-      if (mod && mod->disabled()) {
-        continue;
-        //warning() << "MODULE " << mod->name() << " is disabled";
-      }
-
-      try {
-        _execOneEntryPoint(ep, sub_time_loop->m_storage, index, true);
-      }
-      catch (const GoBackwardException&) {
-        m_backward_mng->goBackward();
-      }
-      catch (...) { // Catch any other exception
-        throw;
-      }
-      if (m_backward_mng->isBackwardEnabled()) {
-        break;
-      }
-    }
-
-    sub_time_loop->m_nb_loop++;
-    sub_time_loop->m_nb_loop_total++;
-
-    if (sub_time_loop->m_stop_compute) {
-      sub_time_loop->m_stop_compute = false;
-      is_end = true;
-    }
-  }
-
-  m_sub_loop_call.removeAt(m_sub_loop_call.count()-1);
-}
-
-/*---------------------------------------------------------------------------*/
-/*---------------------------------------------------------------------------*/
-
 /*!
  * \brief Performs a mesh partitioning.
  */
@@ -1608,7 +1584,7 @@ _doMeshPartition()
 
   // Destroys the backward manager to save memory.
   // It will be reconstructed after partitioning.
-  m_backward_mng->clear();
+  m_common.m_backward_mng->clear();
 
   Timer timer(sd, "TimeLoopMng::partitionMesh", Timer::TimerReal);
   Timer::Action ts_action(sd, "MeshesLoadBalance", true);
@@ -2451,9 +2427,9 @@ cpuTimeUsed() const
 bool TimeLoopMng::
 isDoingBackward()
 {
-  if (!m_backward_mng)
+  if (!m_common.m_backward_mng)
     _createOwnDefaultBackwardMng();
-  return m_backward_mng->isLocked();
+  return m_common.m_backward_mng->isLocked();
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2465,10 +2441,10 @@ goBackward()
   ITraceMng* msg = traceMng();
   Trace::Setter mci(msg, m_message_class_name);
 
-  if (!m_backward_mng)
+  if (!m_common.m_backward_mng)
     _createOwnDefaultBackwardMng();
 
-  m_backward_mng->goBackward();
+  m_common.m_backward_mng->goBackward();
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2536,10 +2512,10 @@ stopComputeLoop(bool is_final_time, bool has_error)
 void TimeLoopMng::
 registerActionMeshPartition(IMeshPartitionerBase* mesh_partitioner)
 {
-  if (!m_backward_mng)
+  if (!m_common.m_backward_mng)
     _createOwnDefaultBackwardMng();
 
-  if (m_backward_mng->isLocked() || m_backward_mng->isBackwardEnabled()) {
+  if (m_common.m_backward_mng->isLocked() || m_common.m_backward_mng->isBackwardEnabled()) {
     info() << "Repartioning required but inactive due to a backward process active";
     return;
   }
@@ -2563,7 +2539,7 @@ doComputeLoop(Integer max_loop)
   }
 
   // Allocation of a default backward manager
-  if (!m_backward_mng)
+  if (!m_common.m_backward_mng)
     _createOwnDefaultBackwardMng();
 
   IProfilingService* ps = platform::getProfilingService();
