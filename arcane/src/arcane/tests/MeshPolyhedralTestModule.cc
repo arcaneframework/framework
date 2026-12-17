@@ -19,6 +19,7 @@
 #include "arcane/core/IMeshMng.h"
 #include "arcane/core/internal/IMeshInternal.h"
 #include "arcane/core/Connectivity.h"
+#include "arcane/core/IVariableSynchronizer.h"
 #include "arcane/core/ItemGroup.h"
 
 #include "arcane/mesh/PolyhedralMesh.h"
@@ -148,6 +149,7 @@ private:
     subDomain()->timeLoopMng()->stopComputeLoop(true);
     _computeSubdomainBoundaryFaces();
     _testGhostLayers();
+    _computeGhostPPVariable();
   }
 
  private:
@@ -171,6 +173,7 @@ private:
   void _checkVariableWithRefValue(VariableRefType variable, ItemGroup item_group, const typename VariableRefType::DataType& ref_sum);
   template <typename VariableArrayRefType>
   void _checkArrayVariable(VariableArrayRefType variable, ItemGroup item_group);
+  void _computeGhostPPVariable();
 };
 
 /*---------------------------------------------------------------------------*/
@@ -772,6 +775,85 @@ _checkFlags(IMesh* mesh) const
     info() << "Mesh has internal faces";
   else
     info() << "Mesh has no internal face";
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+void MeshPolyhedralTestModule::_computeGhostPPVariable()
+{
+  // Post-processing ghost debug
+  const Integer isd = subDomain()->subDomainId();
+  const Integer nsd = subDomain()->nbSubDomain();
+  m_ghostpp.resize(nsd);
+  m_node_ghostpp.resize(nsd);
+  m_face_ghostpp.resize(nsd);
+
+  // Cell
+  for(Integer i=0;i<nsd;++i) {
+    ENUMERATE_CELL(icell,ownCells())
+    {
+      m_ghostpp[icell][i] = (isd == i)?1:0;
+    }
+  }
+  IVariableSynchronizer * synchronizer = mesh()->cellFamily()->allItemsSynchronizer();
+
+  Int32ConstArrayView ranks = synchronizer->communicatingRanks();
+  for(Integer i=0;i<ranks.size();++i) {
+    const Integer rank = ranks[i];
+    CellVectorView ghost_items(mesh()->cellFamily()->itemsInternal(), synchronizer->sharedItems(i));
+    ENUMERATE_CELL(icell, ghost_items) {
+      m_ghostpp[icell][rank] = 2; // ou bien mettre un identifiant du propri�taire
+    }
+  }
+  m_ghostpp.synchronize();
+
+  {
+    // Node
+    for(Integer i=0;i<nsd;++i) {
+      ENUMERATE_NODE(inode,ownNodes()){
+        m_node_ghostpp[inode][i] = (isd == i)?1:0;
+      }
+    }
+    IVariableSynchronizer * node_synchronizer = mesh()->nodeFamily()->allItemsSynchronizer();
+
+    Int32ConstArrayView ranks = node_synchronizer->communicatingRanks();
+    for(Integer i=0;i<ranks.size();++i) {
+      const Integer rank = ranks[i];
+      NodeVectorView ghost_items(mesh()->nodeFamily()->itemsInternal(), node_synchronizer->sharedItems(i));
+      ENUMERATE_NODE(inode, ghost_items){
+          m_node_ghostpp[inode][rank] = 2; // ou bien mettre un identifiant du propri�taire
+      }
+    }
+    m_node_ghostpp.synchronize();
+
+  }
+
+
+//    for(Integer i=0;i<nsd;++i)
+//     ENUMERATE_NODE(inode,allNodes())
+//       info() << " nsd " << i << " node_ghostpp["<< inode->uniqueId()<< "]= " << m_node_ghostpp[inode][i] ;
+
+
+  { // Face
+    for(Integer i=0;i<nsd;++i) {
+      ENUMERATE_FACE(iface,ownFaces()){
+        m_face_ghostpp[iface][i] = (isd == i)?1:0;
+      }
+    }
+    IVariableSynchronizer * face_synchronizer = mesh()->faceFamily()->allItemsSynchronizer();
+
+    Int32ConstArrayView ranks = face_synchronizer->communicatingRanks();
+    for(Integer i=0;i<ranks.size();++i){
+      const Integer rank = ranks[i];
+      FaceVectorView ghost_items(mesh()->faceFamily()->itemsInternal(), face_synchronizer->sharedItems(i));
+      ENUMERATE_FACE(iface, ghost_items){
+        m_face_ghostpp[iface][rank] = 2; // ou bien mettre un identifiant du propri�taire
+      }
+    }
+    m_face_ghostpp.synchronize();
+  }
+
 }
 
 /*---------------------------------------------------------------------------*/

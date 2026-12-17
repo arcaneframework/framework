@@ -53,6 +53,12 @@
               data-type="real" item-kind="node" dim="0" dump="true" need-sync="true"/>
     <variable field-name="edge_variable" name="EdgeVariable"
               data-type="real" item-kind="edge" dim="0" dump="true" need-sync="true"/>
+    <variable field-name="ghostpp" name="GhostPP"
+              data-type="integer" item-kind="cell" dim="1" dump="false" need-sync="false" />
+    <variable field-name="node_ghostpp" name="NodeGhostPP"
+              data-type="integer" item-kind="node" dim="1" dump="false" need-sync="false" />
+    <variable field-name="face_ghostpp" name="FaceGhostPP"
+              data-type="integer" item-kind="face" dim="1" dump="false" need-sync="false" />
   </variables>
 
 </module>
