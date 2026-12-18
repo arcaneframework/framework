@@ -170,6 +170,7 @@ set(ARCANE_ORIGINAL_SOURCES
   IServiceFactory.h
   IServiceInfo.h
   ISubDomain.h
+  ISubTimeLoopMng.h
   ItemGroup.h
   ItemGroupImpl.h
   ItemPairGroup.h
@@ -655,6 +656,7 @@ set(ARCANE_ORIGINAL_SOURCES
   TimeLoop.cc
   TimeLoop.h
   TimeLoopEntryPointInfo.h
+  TimeLoopMngUtils.h
   Timer.cc
   Timer.h
   UnitTestServiceAdapter.h
