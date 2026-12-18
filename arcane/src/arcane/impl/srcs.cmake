@@ -148,21 +148,25 @@
   internal/IBufferCopier.h
   internal/LegacyMeshBuilder.h
   internal/LegacyMeshBuilder.cc
+  internal/LoadBalanceMngInternal.h
+  internal/LoadBalanceMngInternal.cc
   internal/MeshFactoryMng.h
   internal/MeshFactoryMng.cc
   internal/MeshMng.h
   internal/MeshMng.cc
   internal/ParallelMngUtilsFactoryBase.h
+  internal/SubLoopEntryPoint.h
+  internal/SubLoopEntryPoint.cc
+  internal/SubTimeLoopMng.h
+  internal/SubTimeLoopMng.cc
   internal/ThreadBindingMng.h
   internal/ThreadBindingMng.cc
+  internal/TimeHistoryMngInternal.h
+  internal/TimeHistoryMngInternal.cc
   internal/VariableMng.h
   internal/VariableSynchronizer.h
   internal/VariableSynchronizerMng.h
   internal/VariableSynchronizerComputeList.h
-  internal/TimeHistoryMngInternal.h
-  internal/TimeHistoryMngInternal.cc
-  internal/LoadBalanceMngInternal.h
-  internal/LoadBalanceMngInternal.cc
 )
 
 list(APPEND ARCANE_SOURCES
