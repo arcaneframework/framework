@@ -13,6 +13,8 @@
 
 #include "arcane/impl/internal/SubLoopEntryPoint.h"
 
+#include "arcane/utils/FatalErrorException.h"
+
 #include "arcane/impl/internal/SubTimeLoopMng.h"
 
 /*---------------------------------------------------------------------------*/
@@ -28,6 +30,14 @@ ISubDomain* SubLoopEntryPoint::
 subDomain() const
 {
   return m_sub_time_loop_mng->m_sub_domain;
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+IModule* SubLoopEntryPoint::module() const
+{
+  ARCANE_FATAL("TODO msg");
 }
 
 /*---------------------------------------------------------------------------*/

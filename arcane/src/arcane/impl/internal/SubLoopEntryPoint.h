@@ -15,7 +15,6 @@
 /*---------------------------------------------------------------------------*/
 
 #include "arcane/core/IEntryPoint.h"
-#include "arcane/utils/FatalErrorException.h"
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -48,7 +47,7 @@ class SubLoopEntryPoint
   String name() const override { return m_name; }
   String fullName() const override { return m_full_name; }
   ISubDomain* subDomain() const override;
-  IModule* module() const override { ARCANE_FATAL("TODO msg"); }
+  IModule* module() const override;
   void executeEntryPoint() override {}
   Real totalCPUTime() const override { return 0; }
   Real lastCPUTime() const override { return 0; }

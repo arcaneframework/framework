@@ -92,13 +92,13 @@ class SubTimeLoopMng
  public:
 
   ISubDomain* subDomain() const override { return m_sub_domain; }
-  void stopComputeLoop() override { m_stop_compute = true; }
+  void stopComputeLoop(bool is_final_time, bool has_error) override;
   EntryPointCollection loopEntryPoints() override { return m_loop_entry_points; }
   EntryPointCollection usedTimeLoopEntryPoints() override { return m_used_time_loop_entry_points; }
   ITimeLoop* usedTimeLoop() const override { return m_used_time_loop; }
 
-
   int doOneIteration(Integer& index) override;
+  int doComputeLoop(Integer& index, Integer max_loop) override;
   void doExecNextEntryPoint(bool& is_last) override;
   IEntryPoint* nextEntryPoint() override;
   void execInitEntryPoints(bool is_continue) override;
@@ -111,8 +111,10 @@ class SubTimeLoopMng
   IEntryPoint* currentEntryPoint() override { return m_current_entry_point_ptr; }
   Integer nbLoop() const override { return m_nb_loop; }
   Integer nbLoopTotal() const override { return m_nb_loop_total; }
+  void setMaxIteration(Integer max_iteration) override;
+  Integer maxIteration() override { return m_max_iteration; }
 
- private:
+ public:
 
   void _execOneEntryPoint(IEntryPoint* ic, Integer index = 0, bool do_verif = false);
   void _checkVerif(const String& entry_point_name, Integer index, bool do_verif);
@@ -122,7 +124,6 @@ class SubTimeLoopMng
 
   //! Sub-domain manager.
   ISubDomain* m_sub_domain = nullptr;
-
 
   //! List of entry points to execute during build
   EntryPointList m_build_entry_points;
@@ -153,14 +154,19 @@ class SubTimeLoopMng
 
   ObservablePool<eTimeLoopEventType> m_observables;
 
-
-
   TimeLoopMngCommon& m_common;
 
   ITimeLoop* m_used_time_loop = nullptr; //!< Used time loop
   Integer m_nb_loop = 0;
   Integer m_nb_loop_total = 0;
-  bool m_stop_compute = false;
+
+  bool m_stop_time_loop = false;
+  bool m_stop_has_error = false;
+  bool m_final_time_reached = false;
+
+  eTimeLoopStopReason m_stop_reason = eTimeLoopStopReason::NoStop;
+
+  Integer m_max_iteration = 0;
 };
 
 /*---------------------------------------------------------------------------*/

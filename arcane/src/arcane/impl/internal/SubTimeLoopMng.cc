@@ -40,54 +40,119 @@ namespace Arcane
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
+void SubTimeLoopMng::
+stopComputeLoop(bool is_final_time, bool has_error)
+{
+  m_stop_time_loop = true;
+  m_stop_has_error = has_error;
+  if (is_final_time)
+    m_final_time_reached = true;
+  if (has_error)
+    m_stop_reason = eTimeLoopStopReason::Error;
+  else if (is_final_time)
+    m_stop_reason = eTimeLoopStopReason::FinalTimeReached;
+  // If m_stop_reason has not yet been specified, indicate that there is no
+  // special reason
+  if (m_stop_reason == eTimeLoopStopReason::NoStop)
+    m_stop_reason = eTimeLoopStopReason::NoReason;
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
 int SubTimeLoopMng::
 doOneIteration(Integer& index)
 {
-  m_nb_loop = 0;
-
   m_common.m_sub_loop_call.add(this);
 
-  bool is_end = false;
-  while (!is_end) {
-    for (EntryPointList::Enumerator i(m_loop_entry_points); ++i; ++index) {
-      IEntryPoint* ep = *i;
+  for (EntryPointList::Enumerator i(m_loop_entry_points); ++i; ++index) {
+    IEntryPoint* ep = *i;
 
-      if (ep->subTimeLoopMng() != nullptr) {
-        m_current_entry_point_ptr = ep;
-        ep->subTimeLoopMng()->doOneIteration(index);
-        m_current_entry_point_ptr = nullptr;
-        continue;
-      }
-      IModule* mod = ep->module();
-      if (mod && mod->disabled()) {
-        continue;
-        //warning() << "MODULE " << mod->name() << " is disabled";
-      }
-
-      try {
-        _execOneEntryPoint(ep, index, true);
-      }
-      catch (const GoBackwardException&) {
-        m_common.m_backward_mng->goBackward();
-      }
-      catch (...) { // Catch any other exception
-        throw;
-      }
-      if (m_common.m_backward_mng->isBackwardEnabled()) {
-        break;
-      }
+    if (ep->subTimeLoopMng() != nullptr) {
+      m_current_entry_point_ptr = ep;
+      ep->subTimeLoopMng()->doComputeLoop(index);
+      m_current_entry_point_ptr = nullptr;
+      continue;
+    }
+    IModule* mod = ep->module();
+    if (mod && mod->disabled()) {
+      continue;
+      //warning() << "MODULE " << mod->name() << " is disabled";
     }
 
-    m_nb_loop++;
-    m_nb_loop_total++;
-
-    if (m_stop_compute) {
-      m_stop_compute = false;
-      is_end = true;
+    try {
+      _execOneEntryPoint(ep, index, true);
+    }
+    catch (const GoBackwardException&) {
+      m_common.m_backward_mng->goBackward();
+    }
+    catch (...) { // Catch any other exception
+      throw;
+    }
+    if (m_common.m_backward_mng->isBackwardEnabled()) {
+      break;
     }
   }
 
   m_common.m_sub_loop_call.removeAt(m_common.m_sub_loop_call.count() - 1);
+
+  if (m_stop_time_loop) {
+    if (m_stop_has_error)
+      return (-1);
+    return (+1);
+  }
+  return 0;
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+int SubTimeLoopMng::
+doComputeLoop(Integer& index, Integer max_loop)
+{
+  if (max_loop == 0) {
+    max_loop = m_max_iteration;
+  }
+  m_nb_loop = 0;
+  m_stop_time_loop = false;
+  m_stop_has_error = false;
+  m_final_time_reached = false;
+  m_stop_reason = eTimeLoopStopReason::NoStop;
+
+  int ret_val = 0;
+  bool is_end = false;
+  bool is_end_by_max_loop = false;
+
+  while (!is_end) {
+    if (max_loop != 0 && m_nb_loop >= max_loop) {
+      info() << "===================================================";
+      info() << "===== MAXIMUM NUMBER OF SUB ITERATION REACHED  ====";
+      info() << "===================================================";
+      is_end_by_max_loop = true;
+      m_stop_reason = eTimeLoopStopReason::MaxIterationReached;
+      stopComputeLoop(false, false);
+      break;
+    }
+    // Indicate that we will stop by maximum number of iterations
+    if (max_loop != 0 && (1 + m_nb_loop) >= max_loop) {
+      m_stop_reason = eTimeLoopStopReason::MaxIterationReached;
+    }
+    ret_val = doOneIteration(index);
+
+    if (ret_val != 0)
+      is_end = true;
+    ++m_nb_loop;
+    ++m_nb_loop_total;
+  }
+
+  info() << "End of sub compute loop: reason=" << static_cast<int>(m_stop_reason);
+  if (is_end_by_max_loop)
+    return 2;
+  if (m_final_time_reached)
+    return 1;
+  if (ret_val < 0) {
+    return ret_val;
+  }
   return 0;
 }
 
@@ -441,6 +506,16 @@ _checkVerifSameOnAllReplica(const String& entry_point_name)
   if (nb_error != 0)
     info() << "Errors in comparing values between replica nb_error=" << nb_error
            << " entry_point=" << entry_point_name;
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+void SubTimeLoopMng::
+setMaxIteration(Integer max_iteration)
+{
+  ARCANE_FATAL_IF((max_iteration < 0), ("Max iteration cannot be negative"));
+  m_max_iteration = max_iteration;
 }
 
 /*---------------------------------------------------------------------------*/
