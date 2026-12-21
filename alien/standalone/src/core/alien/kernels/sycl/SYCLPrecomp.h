@@ -36,6 +36,7 @@
 
   static constexpr int WG_SIZE       = 256;   // 16 wavefronts/WG
   static constexpr int ITEMS_PER_WI  = 8;    // unroll : chaque WI traite 8 éléments
+  static constexpr int WARP_SIZE     = 64;    // wavefront AMD CDNA (64)
 
 
 #else
