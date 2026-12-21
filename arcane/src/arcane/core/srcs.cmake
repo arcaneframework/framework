@@ -63,44 +63,45 @@ set(ARCANE_MATERIALS_SOURCES
   )
 
 set(ARCANE_INTERNAL_SOURCES
-  internal/ICaseMngInternal.h
-  internal/IDataInternal.h
-  internal/DotNetRuntimeInitialisationInfoProperties.h
-  internal/FaceBuildInfo.h
-  internal/MshMeshGenerationInfo.h
+  internal/CartesianMeshAllocateBuildInfoInternal.h
   internal/CartesianMeshGenerationInfo.h
   internal/CartesianMeshGenerationInfo.cc
-  internal/CartesianMeshAllocateBuildInfoInternal.h
   internal/ConfigurationPropertyReader.h
-  internal/UnstructuredMeshAllocateBuildInfoInternal.h
-  internal/IParallelMngInternal.h
+  internal/DotNetRuntimeInitialisationInfoProperties.h
+  internal/FaceBuildInfo.h
+  internal/GatherGroup.h
+  internal/GatherGroup.cc
+  internal/ICaseMngInternal.h
+  internal/ICaseOptionListInternal.h
+  internal/IDataInternal.h
   internal/IItemFamilyInternal.h
+  internal/IItemFamilySerializerMngInternal.h
   internal/IMeshInternal.h
-  internal/IParallelMngUtilsFactory.h
-  internal/IVariableInternal.h
   internal/IMeshModifierInternal.h
+  internal/IParallelMngInternal.h
+  internal/IParallelMngUtilsFactory.h
   internal/ItemGroupImplInternal.h
   internal/ItemGroupInternal.h
   internal/ItemTypeMngInternal.h
-  internal/ICaseOptionListInternal.h
+  internal/ITimeHistoryMngInternal.h
+  internal/IPolyhedralMeshModifier.h
+  internal/ISubTimeLoopMngInternal.h
+  internal/IVariableInternal.h
   internal/IVariableMngInternal.h
   internal/IVariableSynchronizerMngInternal.h
-  internal/StringVariableReplace.h
-  internal/StringVariableReplace.cc
-  internal/ITimeHistoryMngInternal.h
-  internal/VariableUtilsInternal.h
-  internal/IPolyhedralMeshModifier.h
-  internal/SerializeMessage.h
-  internal/VtkCellTypes.h
+  internal/MachineShMemWinMemoryAllocator.h
+  internal/MachineShMemWinMemoryAllocator.cc
+  internal/MachineShMemWinVariableBase.h
+  internal/MachineShMemWinVariableBase.cc
+  internal/MshMeshGenerationInfo.h
   internal/ParallelMngInternal.h
   internal/ParallelMngInternal.cc
-  internal/IItemFamilySerializerMngInternal.h
-  internal/MachineShMemWinMemoryAllocator.cc
-  internal/MachineShMemWinMemoryAllocator.h
-  internal/MachineShMemWinVariableBase.cc
-  internal/MachineShMemWinVariableBase.h
-  internal/GatherGroup.h
-  internal/GatherGroup.cc
+  internal/StringVariableReplace.h
+  internal/StringVariableReplace.cc
+  internal/SerializeMessage.h
+  internal/UnstructuredMeshAllocateBuildInfoInternal.h
+  internal/VariableUtilsInternal.h
+  internal/VtkCellTypes.h
   )
 
 set(ARCANE_ORIGINAL_SOURCES
@@ -170,6 +171,7 @@ set(ARCANE_ORIGINAL_SOURCES
   IServiceFactory.h
   IServiceInfo.h
   ISubDomain.h
+  ISubTimeLoopMng.h
   ItemGroup.h
   ItemGroupImpl.h
   ItemPairGroup.h
@@ -655,6 +657,7 @@ set(ARCANE_ORIGINAL_SOURCES
   TimeLoop.cc
   TimeLoop.h
   TimeLoopEntryPointInfo.h
+  TimeLoopMngUtils.h
   Timer.cc
   Timer.h
   UnitTestServiceAdapter.h

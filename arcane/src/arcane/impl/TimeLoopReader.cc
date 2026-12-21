@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* TimeLoopReader.cc                                           (C) 2000-2020 */
+/* TimeLoopReader.cc                                           (C) 2000-2026 */
 /*                                                                           */
 /* Loading a time loop.                                                      */
 /*---------------------------------------------------------------------------*/
@@ -120,6 +120,7 @@ readTimeLoops()
   List<TimeLoopEntryPointInfo> entry_points;
   StringList user_classes;
   List<TimeLoopSingletonServiceInfo> singleton_services;
+  StringList sub_loops;
 
   List<TimeLoopSingletonServiceInfo> global_singleton_services;
 
@@ -145,6 +146,7 @@ readTimeLoops()
     optional_modules_list.clear();
     required_modules_list.clear();
     user_classes.clear();
+    sub_loops.clear();
     singleton_services.clone(global_singleton_services);
 
     String name = i.attrValue(ustr_name);
@@ -179,10 +181,14 @@ readTimeLoops()
         entry_points.clear();
         for (XmlNode::const_iter k(j_node); k(); ++k) {
           XmlNode k_node = *k;
-          if (k_node.name() != "entry-point")
-            continue;
-          StringList depends;
-          entry_points.add(TimeLoopEntryPointInfo(k_node.attrValue(ustr_name), depends));
+          if (k_node.name() == "sub-loop") {
+            StringList depends;
+            entry_points.add(TimeLoopEntryPointInfo(k_node.attrValue(ustr_name), depends, true));
+          }
+          else if (k_node.name() == "entry-point") {
+            StringList depends;
+            entry_points.add(TimeLoopEntryPointInfo(k_node.attrValue(ustr_name), depends, false));
+          }
         }
 
         String cwhere = j_node.attrValue("where");
@@ -215,6 +221,15 @@ readTimeLoops()
       else if (elem_name == "configuration") {
         ConfigurationReader cr(traceMng(), time_loop->configuration());
         cr.addValuesFromXmlNode(j_node, ConfigurationReader::P_TimeLoop);
+      }
+      else if (elem_name == "sub-loops") {
+        for (XmlNode::const_iter k(j_node); k(); ++k) {
+          XmlNode k_node = *k;
+          if (k_node.name() == "sub-loop") {
+            sub_loops.add(k_node.attrValue(ustr_name));
+          }
+        }
+        time_loop->setSubTimeLoops(sub_loops);
       }
     }
 

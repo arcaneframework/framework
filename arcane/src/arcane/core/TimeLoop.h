@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* TimeLoop.h                                                  (C) 2000-2025 */
+/* TimeLoop.h                                                  (C) 2000-2026 */
 /*                                                                           */
 /* Time loop.                                                                */
 /*---------------------------------------------------------------------------*/
@@ -61,6 +61,8 @@ class ARCANE_CORE_EXPORT TimeLoop
   TimeLoopSingletonServiceInfoCollection singletonServices() const override;
   void setSingletonServices(const TimeLoopSingletonServiceInfoCollection& c) override;
   IConfiguration* configuration() override;
+  StringCollection subTimeLoops() const override;
+  void setSubTimeLoops(const StringCollection&) override;
 
  public:
 

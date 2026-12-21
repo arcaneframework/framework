@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* ITimeLoopMng.h                                              (C) 2000-2025 */
+/* ITimeLoopMng.h                                              (C) 2000-2026 */
 /*                                                                           */
 /* Time loop manager interface.                                              */
 /*---------------------------------------------------------------------------*/
@@ -21,38 +21,12 @@
 
 namespace Arcane
 {
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
 class IBackwardMng;
-
-/*---------------------------------------------------------------------------*/
-/*---------------------------------------------------------------------------*/
-
-enum class eTimeLoopEventType
-{
-  BeginEntryPoint,
-  EndEntryPoint,
-  BeginIteration,
-  EndIteration
-};
-
-/*---------------------------------------------------------------------------*/
-/*---------------------------------------------------------------------------*/
-
-/*!
- * \brief Reason for stopping the code.
- */
-enum class eTimeLoopStopReason
-{
-  //! Indicates that the code is not yet in stop mode.
-  NoStop = 0,
-  //! No specific reason
-  NoReason = 1,
-  //! Stop due to an error
-  Error = 2,
-  //! Stop because final time was reached
-  FinalTimeReached = 3,
-  //! Stop because maximum number of iterations specified was reached.
-  MaxIterationReached = 4
-};
+class ISubTimeLoopMng;
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -127,7 +101,10 @@ class ITimeLoopMng
   virtual EntryPointCollection usedTimeLoopEntryPoints() = 0;
 
   /*!
-   * Executes the next entry point.
+   * \brief Executes the next entry point.
+   *
+   * \note If the next entry point is a sub time loop, this method will
+   * execute the sub time loop.
    *
    * Returns in \a is_last \e true if the entry point that was just
    * executed is the last one of the iteration.
@@ -297,6 +274,13 @@ class ITimeLoopMng
    * is not stopping.
    */
   virtual eTimeLoopStopReason stopReason() const = 0;
+
+  /*!
+   * \brief Method allowing to get the currently used sub time loop manager.
+   * \note The main time loop has a sub time loop manager too.
+   * \return The currently used sub time loop manager.
+   */
+  virtual ISubTimeLoopMng* currentSubTimeLoopMng() const = 0;
 };
 
 /*---------------------------------------------------------------------------*/
