@@ -29,13 +29,14 @@ namespace Arcane
 ISubDomain* SubLoopEntryPoint::
 subDomain() const
 {
-  return m_sub_time_loop_mng->m_sub_domain;
+  return m_sub_time_loop_mng->_internalApi()->subDomain();
 }
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-IModule* SubLoopEntryPoint::module() const
+IModule* SubLoopEntryPoint::
+module() const
 {
   ARCANE_FATAL("TODO msg");
 }

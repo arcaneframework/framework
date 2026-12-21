@@ -698,6 +698,37 @@ namespace mesh
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
+enum class eTimeLoopEventType
+{
+  BeginEntryPoint,
+  EndEntryPoint,
+  BeginIteration,
+  EndIteration
+};
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+/*!
+ * \brief Reason for stopping the code.
+ */
+enum class eTimeLoopStopReason
+{
+  //! Indicates that the code is not yet in stop mode.
+  NoStop = 0,
+  //! No specific reason
+  NoReason = 1,
+  //! Stop due to an error
+  Error = 2,
+  //! Stop because final time was reached
+  FinalTimeReached = 3,
+  //! Stop because maximum number of iterations specified was reached.
+  MaxIterationReached = 4
+};
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
 } // End namespace Arcane
 
 /*---------------------------------------------------------------------------*/

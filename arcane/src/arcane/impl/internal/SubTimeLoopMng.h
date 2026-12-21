@@ -14,15 +14,12 @@
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-#include "arcane/utils/Ref.h"
 #include "arcane/utils/List.h"
-#include "arcane/utils/String.h"
+#include "arcane/utils/TraceAccessor.h"
 
-#include "arcane/core/IEntryPoint.h"
-#include "arcane/core/ISubDomain.h"
-#include "arcane/core/ITimeLoopMng.h"
+#include "arcane/core/ISubTimeLoopMng.h"
 #include "arcane/core/ObservablePool.h"
-#include "arcane/core/VariableComparer.h"
+#include "arcane/core/internal/ISubTimeLoopMngInternal.h"
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -34,38 +31,6 @@ namespace Arcane
 /*---------------------------------------------------------------------------*/
 
 class IBackwardMng;
-class IVerifierService;
-
-/*---------------------------------------------------------------------------*/
-/*---------------------------------------------------------------------------*/
-
-struct TimeLoopMngCommon
-{
-  enum eVerifType
-  {
-    VerifNone, //!< Indicates that no checks are performed
-    VerifWrite, //!< Indicates that values are generated for checking
-    VerifRead, //!< Indicates that values are reread and checked
-    VerifSync, //! Checks that variables are synchronized
-    VerifSameReplica //! Checks that variables have the same values on all replicas.
-  };
-
-  //! If true, performs checks at every entry point, otherwise only at the end of the iteration.
-  bool m_verification_at_entry_point = false;
-  bool m_verification_only_at_exit = false;
-
-  eVerifType m_verif_type = VerifNone; //!< Verification type
-
-  Ref<IVerifierService> m_verifier_service;
-  String m_verif_path = "."; //!< Save/read directory for verifications
-  bool m_verif_same_parallel = false;
-
-  eVariableComparerComputeDifferenceMethod m_compute_diff_method = eVariableComparerComputeDifferenceMethod::Relative;
-
-  List<ISubTimeLoopMng*> m_sub_loop_call;
-
-  IBackwardMng* m_backward_mng = nullptr; //!< Backward manager;
-};
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -75,27 +40,80 @@ class SubTimeLoopMng
 , public ISubTimeLoopMng
 {
 
- public:
+ private:
 
-  SubTimeLoopMng(ISubDomain* m_sub_domain, ITimeLoop* m_used_time_loop, TimeLoopMngCommon& common)
-  : TraceAccessor(m_sub_domain->traceMng())
-  , m_sub_domain(m_sub_domain)
-  , m_common(common)
-  , m_used_time_loop(m_used_time_loop)
+  class SubTimeLoopMngInternal
+  : public ISubTimeLoopMngInternal
   {
-    m_observables.add(eTimeLoopEventType::BeginEntryPoint);
-    m_observables.add(eTimeLoopEventType::EndEntryPoint);
-    m_observables.add(eTimeLoopEventType::BeginIteration);
-    m_observables.add(eTimeLoopEventType::EndIteration);
-  }
+   public:
+
+    SubTimeLoopMngInternal(ITimeLoop* used_time_loop, ISubDomain* sub_domain)
+    : m_sub_domain(sub_domain)
+    , m_used_time_loop(used_time_loop)
+    {}
+
+    ~SubTimeLoopMngInternal() override = default;
+
+   public:
+
+    ISubDomain* subDomain() const override { return m_sub_domain; }
+
+    bool stopTimeLoop() const override { return m_stop_time_loop; }
+    void setStopTimeLoop(bool stop_time_loop) override { m_stop_time_loop = stop_time_loop; }
+    bool stopHasError() const override { return m_stop_has_error; }
+    void setStopHasError(bool stop_has_error) override { m_stop_has_error = stop_has_error; }
+    void setUsedTimeLoop(ITimeLoop* time_loop) override { m_used_time_loop = time_loop; }
+
+    Integer& nbLoop() override { return m_nb_loop; }
+    Integer& nbLoopTotal() override { return m_nb_loop_total; }
+
+    void addExecuteEntryPoint(IEntryPoint* entry_point) override;
+
+   public:
+
+    ISubDomain* m_sub_domain = nullptr;
+    bool m_stop_time_loop = false;
+    bool m_stop_has_error = false;
+    ITimeLoop* m_used_time_loop = nullptr;
+    Integer m_nb_loop = 0;
+    Integer m_nb_loop_total = 0;
+    Integer m_current_entry_point = 0; //!< Next entry point to execute
+
+    //! List of entry points to execute during build
+    EntryPointList m_build_entry_points;
+
+    //! List of entry points to execute
+    EntryPointList m_loop_entry_points;
+
+    //! List of entry points to execute during initialization
+    EntryPointList m_init_entry_points;
+
+    //! List of entry points to execute upon termination
+    EntryPointList m_exit_entry_points;
+
+    //! List of entry points to execute during a backward step
+    EntryPointList m_restore_entry_points;
+
+    //! List of entry points to execute after a mesh change
+    EntryPointList m_on_mesh_changed_entry_points;
+
+    //! List of entry points to execute after a refinement
+    EntryPointList m_on_mesh_refinement_entry_points;
+
+    //! List of all entry points of the used time loop.
+    EntryPointList m_used_time_loop_entry_points;
+  };
 
  public:
 
-  ISubDomain* subDomain() const override { return m_sub_domain; }
-  void stopComputeLoop(bool is_final_time, bool has_error) override;
-  EntryPointCollection loopEntryPoints() override { return m_loop_entry_points; }
-  EntryPointCollection usedTimeLoopEntryPoints() override { return m_used_time_loop_entry_points; }
-  ITimeLoop* usedTimeLoop() const override { return m_used_time_loop; }
+  SubTimeLoopMng(ISubDomain* sub_domain, ITimeLoop* used_time_loop, TimeLoopMngCommon& common);
+
+ public:
+
+  void stopComputeLoop(bool has_error) override;
+  EntryPointCollection loopEntryPoints() override { return m_internal_api.m_loop_entry_points; }
+  EntryPointCollection usedTimeLoopEntryPoints() override { return m_internal_api.m_used_time_loop_entry_points; }
+  ITimeLoop* usedTimeLoop() const override { return m_internal_api.m_used_time_loop; }
 
   int doOneIteration(Integer& index) override;
   int doComputeLoop(Integer& index, Integer max_loop) override;
@@ -109,8 +127,8 @@ class SubTimeLoopMng
   void execOnMeshRefinementEntryPoints() override;
 
   IEntryPoint* currentEntryPoint() override { return m_current_entry_point_ptr; }
-  Integer nbLoop() const override { return m_nb_loop; }
-  Integer nbLoopTotal() const override { return m_nb_loop_total; }
+  Integer nbLoop() const override { return m_internal_api.m_nb_loop; }
+  Integer nbLoopTotal() const override { return m_internal_api.m_nb_loop_total; }
   void setMaxIteration(Integer max_iteration) override;
   Integer maxIteration() override { return m_max_iteration; }
 
@@ -120,53 +138,27 @@ class SubTimeLoopMng
   void _checkVerif(const String& entry_point_name, Integer index, bool do_verif);
   void _checkVerifSameOnAllReplica(const String& entry_point_name);
 
- public:
+  ISubTimeLoopMngInternal* _internalApi() override { return &m_internal_api; }
+  void setStopReason(eTimeLoopStopReason reason) override { m_stop_reason = reason; }
+  eTimeLoopStopReason stopReason() const override { return m_stop_reason; }
+  IObservable* observable(eTimeLoopEventType type) override { return m_observables[type]; }
+
+ private:
 
   //! Sub-domain manager.
   ISubDomain* m_sub_domain = nullptr;
 
-  //! List of entry points to execute during build
-  EntryPointList m_build_entry_points;
-
-  //! List of entry points to execute
-  EntryPointList m_loop_entry_points;
-
-  //! List of entry points to execute during initialization
-  EntryPointList m_init_entry_points;
-
-  //! List of entry points to execute upon termination
-  EntryPointList m_exit_entry_points;
-
-  //! List of entry points to execute during a backward step
-  EntryPointList m_restore_entry_points;
-
-  //! List of entry points to execute after a mesh change
-  EntryPointList m_on_mesh_changed_entry_points;
-
-  //! List of entry points to execute after a refinement
-  EntryPointList m_on_mesh_refinement_entry_points;
-
-  //! List of all entry points of the used time loop.
-  EntryPointList m_used_time_loop_entry_points;
-
   IEntryPoint* m_current_entry_point_ptr = nullptr; //!< Currently executing entry point
-  Integer m_current_entry_point = 0; //!< Next entry point to execute
 
   ObservablePool<eTimeLoopEventType> m_observables;
 
   TimeLoopMngCommon& m_common;
 
-  ITimeLoop* m_used_time_loop = nullptr; //!< Used time loop
-  Integer m_nb_loop = 0;
-  Integer m_nb_loop_total = 0;
-
-  bool m_stop_time_loop = false;
-  bool m_stop_has_error = false;
-  bool m_final_time_reached = false;
-
   eTimeLoopStopReason m_stop_reason = eTimeLoopStopReason::NoStop;
 
   Integer m_max_iteration = 0;
+
+  SubTimeLoopMngInternal m_internal_api;
 };
 
 /*---------------------------------------------------------------------------*/

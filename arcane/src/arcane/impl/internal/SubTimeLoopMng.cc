@@ -15,21 +15,25 @@
 
 #include "arccore/base/Directory.h"
 
-#include "arcane/utils/GoBackwardException.h"
 #include "arcane/utils/FloatingPointExceptionSentry.h"
+#include "arcane/utils/GoBackwardException.h"
 #include "arcane/utils/PlatformUtils.h"
 #include "arcane/utils/StringBuilder.h"
 
 #include "arcane/core/CommonVariables.h"
 #include "arcane/core/IBackwardMng.h"
+#include "arcane/core/IEntryPoint.h"
 #include "arcane/core/IModule.h"
 #include "arcane/core/IParallelMng.h"
 #include "arcane/core/IParallelReplication.h"
+#include "arcane/core/ISubDomain.h"
 #include "arcane/core/IVariableMng.h"
 #include "arcane/core/IVariableUtilities.h"
 #include "arcane/core/IVerifierService.h"
 #include "arcane/core/ServiceFinder2.h"
+#include "arcane/core/TimeLoopMngUtils.h"
 #include "arcane/core/VariableCollection.h"
+#include "arcane/core/VariableComparer.h"
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -40,17 +44,65 @@ namespace Arcane
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-void SubTimeLoopMng::
-stopComputeLoop(bool is_final_time, bool has_error)
+void SubTimeLoopMng::SubTimeLoopMngInternal::
+addExecuteEntryPoint(IEntryPoint* entry_point)
 {
-  m_stop_time_loop = true;
-  m_stop_has_error = has_error;
-  if (is_final_time)
-    m_final_time_reached = true;
+  String where = entry_point->where();
+
+  if (where == IEntryPoint::WInit || where == IEntryPoint::WContinueInit || where == IEntryPoint::WStartInit) {
+    m_init_entry_points.add(entry_point);
+  }
+  else if (where == IEntryPoint::WBuild) {
+    m_build_entry_points.add(entry_point);
+  }
+  else if (where == IEntryPoint::WExit) {
+    m_exit_entry_points.add(entry_point);
+  }
+  else if (where == IEntryPoint::WRestore) {
+    m_restore_entry_points.add(entry_point);
+  }
+  else if (where == IEntryPoint::WOnMeshChanged) {
+    m_on_mesh_changed_entry_points.add(entry_point);
+  }
+  else if (where == IEntryPoint::WOnMeshRefinement) {
+    m_on_mesh_refinement_entry_points.add(entry_point);
+  }
+  else if (where == IEntryPoint::WComputeLoop) {
+    m_loop_entry_points.add(entry_point);
+    m_current_entry_point = m_loop_entry_points.count();
+  }
+  m_used_time_loop_entry_points.add(entry_point);
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+SubTimeLoopMng::
+SubTimeLoopMng(ISubDomain* sub_domain, ITimeLoop* used_time_loop, TimeLoopMngCommon& common)
+: TraceAccessor(sub_domain->traceMng())
+, m_sub_domain(sub_domain)
+, m_common(common)
+, m_internal_api(used_time_loop, sub_domain)
+{
+  m_observables.add(eTimeLoopEventType::BeginEntryPoint);
+  m_observables.add(eTimeLoopEventType::EndEntryPoint);
+  m_observables.add(eTimeLoopEventType::BeginIteration);
+  m_observables.add(eTimeLoopEventType::EndIteration);
+}
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
+void SubTimeLoopMng::
+stopComputeLoop(bool has_error)
+{
+  m_internal_api.m_stop_time_loop = true;
+  m_internal_api.m_stop_has_error = has_error;
   if (has_error)
     m_stop_reason = eTimeLoopStopReason::Error;
-  else if (is_final_time)
-    m_stop_reason = eTimeLoopStopReason::FinalTimeReached;
   // If m_stop_reason has not yet been specified, indicate that there is no
   // special reason
   if (m_stop_reason == eTimeLoopStopReason::NoStop)
@@ -65,12 +117,12 @@ doOneIteration(Integer& index)
 {
   m_common.m_sub_loop_call.add(this);
 
-  for (EntryPointList::Enumerator i(m_loop_entry_points); ++i; ++index) {
+  for (EntryPointList::Enumerator i(m_internal_api.m_loop_entry_points); ++i; ++index) {
     IEntryPoint* ep = *i;
 
     if (ep->subTimeLoopMng() != nullptr) {
       m_current_entry_point_ptr = ep;
-      ep->subTimeLoopMng()->doComputeLoop(index);
+      ep->subTimeLoopMng()->doComputeLoop(index, 0);
       m_current_entry_point_ptr = nullptr;
       continue;
     }
@@ -96,8 +148,8 @@ doOneIteration(Integer& index)
 
   m_common.m_sub_loop_call.removeAt(m_common.m_sub_loop_call.count() - 1);
 
-  if (m_stop_time_loop) {
-    if (m_stop_has_error)
+  if (m_internal_api.m_stop_time_loop) {
+    if (m_internal_api.m_stop_has_error)
       return (-1);
     return (+1);
   }
@@ -113,10 +165,9 @@ doComputeLoop(Integer& index, Integer max_loop)
   if (max_loop == 0) {
     max_loop = m_max_iteration;
   }
-  m_nb_loop = 0;
-  m_stop_time_loop = false;
-  m_stop_has_error = false;
-  m_final_time_reached = false;
+  m_internal_api.m_nb_loop = 0;
+  m_internal_api.m_stop_time_loop = false;
+  m_internal_api.m_stop_has_error = false;
   m_stop_reason = eTimeLoopStopReason::NoStop;
 
   int ret_val = 0;
@@ -124,32 +175,30 @@ doComputeLoop(Integer& index, Integer max_loop)
   bool is_end_by_max_loop = false;
 
   while (!is_end) {
-    if (max_loop != 0 && m_nb_loop >= max_loop) {
+    if (max_loop != 0 && m_internal_api.m_nb_loop >= max_loop) {
       info() << "===================================================";
       info() << "===== MAXIMUM NUMBER OF SUB ITERATION REACHED  ====";
       info() << "===================================================";
       is_end_by_max_loop = true;
       m_stop_reason = eTimeLoopStopReason::MaxIterationReached;
-      stopComputeLoop(false, false);
+      stopComputeLoop(false);
       break;
     }
     // Indicate that we will stop by maximum number of iterations
-    if (max_loop != 0 && (1 + m_nb_loop) >= max_loop) {
+    if (max_loop != 0 && (1 + m_internal_api.m_nb_loop) >= max_loop) {
       m_stop_reason = eTimeLoopStopReason::MaxIterationReached;
     }
     ret_val = doOneIteration(index);
 
     if (ret_val != 0)
       is_end = true;
-    ++m_nb_loop;
-    ++m_nb_loop_total;
+    ++m_internal_api.m_nb_loop;
+    ++m_internal_api.m_nb_loop_total;
   }
 
   info() << "End of sub compute loop: reason=" << static_cast<int>(m_stop_reason);
   if (is_end_by_max_loop)
     return 2;
-  if (m_final_time_reached)
-    return 1;
   if (ret_val < 0) {
     return ret_val;
   }
@@ -162,24 +211,24 @@ doComputeLoop(Integer& index, Integer max_loop)
 void SubTimeLoopMng::
 doExecNextEntryPoint(bool& is_last)
 {
-  if (!m_used_time_loop)
+  if (!m_internal_api.m_used_time_loop)
     ARCANE_FATAL("No time loop");
 
   is_last = true;
 
-  const EntryPointList& cl = m_loop_entry_points;
+  const EntryPointList& cl = m_internal_api.m_loop_entry_points;
 
   if (cl.empty())
     return;
 
-  if (m_current_entry_point >= cl.count())
-    m_current_entry_point = 0;
+  if (m_internal_api.m_current_entry_point >= cl.count())
+    m_internal_api.m_current_entry_point = 0;
 
-  _execOneEntryPoint(cl[m_current_entry_point]);
+  _execOneEntryPoint(cl[m_internal_api.m_current_entry_point]);
 
-  ++m_current_entry_point;
+  ++m_internal_api.m_current_entry_point;
 
-  is_last = (m_current_entry_point >= cl.count());
+  is_last = (m_internal_api.m_current_entry_point >= cl.count());
 }
 
 /*---------------------------------------------------------------------------*/
@@ -189,10 +238,10 @@ IEntryPoint* SubTimeLoopMng::
 nextEntryPoint()
 {
   //return m_loop_entry_points->EntryPointList()[m_current_entry_point];
-  const EntryPointList& cl = m_loop_entry_points;
-  if (m_current_entry_point >= cl.count())
+  const EntryPointList& cl = m_internal_api.m_loop_entry_points;
+  if (m_internal_api.m_current_entry_point >= cl.count())
     return nullptr;
-  return cl[m_current_entry_point];
+  return cl[m_internal_api.m_current_entry_point];
 }
 
 /*---------------------------------------------------------------------------*/
@@ -205,7 +254,7 @@ execInitEntryPoints(bool is_continue)
 
   String where = (is_continue) ? IEntryPoint::WContinueInit : IEntryPoint::WStartInit;
 
-  for (EntryPointList::Enumerator i(m_init_entry_points); ++i;) {
+  for (EntryPointList::Enumerator i(m_internal_api.m_init_entry_points); ++i;) {
     IEntryPoint* ic = *i;
     if (ic->subTimeLoopMng() == nullptr) {
       if (ic->where() == IEntryPoint::WInit || ic->where() == where)
@@ -229,7 +278,7 @@ execExitEntryPoints()
 {
   m_common.m_sub_loop_call.add(this);
 
-  for (EntryPointList::Enumerator i(m_exit_entry_points); ++i;) {
+  for (EntryPointList::Enumerator i(m_internal_api.m_exit_entry_points); ++i;) {
     IEntryPoint* ic = *i;
     if (ic->subTimeLoopMng() == nullptr) {
       _execOneEntryPoint(ic);
@@ -252,7 +301,7 @@ execRestoreEntryPoints()
 {
   m_common.m_sub_loop_call.add(this);
 
-  for (EntryPointList::Enumerator i(m_restore_entry_points); ++i;) {
+  for (EntryPointList::Enumerator i(m_internal_api.m_restore_entry_points); ++i;) {
     IEntryPoint* ic = *i;
     if (ic->subTimeLoopMng() == nullptr) {
       _execOneEntryPoint(ic);
@@ -275,7 +324,7 @@ execBuildEntryPoints()
 {
   m_common.m_sub_loop_call.add(this);
 
-  for (EntryPointList::Enumerator i(m_build_entry_points); ++i;) {
+  for (EntryPointList::Enumerator i(m_internal_api.m_build_entry_points); ++i;) {
     IEntryPoint* ic = *i;
     if (ic->subTimeLoopMng() == nullptr) {
       if (ic->where() == IEntryPoint::WBuild)
@@ -299,7 +348,7 @@ execOnMeshChangedEntryPoints()
 {
   m_common.m_sub_loop_call.add(this);
 
-  for (EntryPointList::Enumerator i(m_on_mesh_changed_entry_points); ++i;) {
+  for (EntryPointList::Enumerator i(m_internal_api.m_on_mesh_changed_entry_points); ++i;) {
     IEntryPoint* ic = *i;
     if (ic->subTimeLoopMng() == nullptr) {
       info() << "Execute: " << ic->name();
@@ -323,7 +372,7 @@ execOnMeshRefinementEntryPoints()
 {
   m_common.m_sub_loop_call.add(this);
 
-  for (EntryPointList::Enumerator i(m_on_mesh_refinement_entry_points); ++i;) {
+  for (EntryPointList::Enumerator i(m_internal_api.m_on_mesh_refinement_entry_points); ++i;) {
     IEntryPoint* ic = *i;
     if (ic->subTimeLoopMng() == nullptr) {
       info() << "Execute: " << ic->name();
@@ -361,15 +410,15 @@ _execOneEntryPoint(IEntryPoint* ic, Integer index, bool do_verif)
 void SubTimeLoopMng::
 _checkVerif(const String& entry_point_name, Integer index, bool do_verif)
 {
-  IParallelMng* pm = subDomain()->parallelMng();
+  IParallelMng* pm = m_sub_domain->parallelMng();
 
-  ISubDomain* sd = subDomain();
+  ISubDomain* sd = m_sub_domain;
   IApplication* app = sd->application();
   VariableComparer variable_comparer;
   VariableComparerArgs sync_compare_args = variable_comparer.buildForCheckIfSync();
   sync_compare_args.setMaxPrint(5);
 
-  if ((m_common.m_verif_type == TimeLoopMngCommon::VerifRead || m_common.m_verif_type == TimeLoopMngCommon::VerifWrite) && !m_common.m_verifier_service.get()) {
+  if ((m_common.m_verif_type == TimeLoopMngUtils::VerifRead || m_common.m_verif_type == TimeLoopMngUtils::VerifWrite) && !m_common.m_verifier_service.get()) {
     String service_name1 = platform::getEnvironmentVariable("STDENV_VERIF_SERVICE");
     if (service_name1.empty())
       service_name1 = "ArcaneBasicVerifier2";
@@ -379,7 +428,7 @@ _checkVerif(const String& entry_point_name, Integer index, bool do_verif)
     if (!m_common.m_verifier_service.get()) {
       warning() << "No verification service is available."
                 << " No verification will be performed";
-      m_common.m_verif_type = TimeLoopMngCommon::VerifNone;
+      m_common.m_verif_type = TimeLoopMngUtils::VerifNone;
     }
     if (m_common.m_verifier_service.get()) {
       info() << "Use the service <" << service_name1
@@ -388,9 +437,9 @@ _checkVerif(const String& entry_point_name, Integer index, bool do_verif)
   }
 
   if (pm->isParallel()) {
-    if (m_common.m_verif_type == TimeLoopMngCommon::VerifSync) {
+    if (m_common.m_verif_type == TimeLoopMngUtils::VerifSync) {
       Integer nb_error = 0;
-      VariableCollection variables(subDomain()->variableMng()->usedVariables());
+      VariableCollection variables(m_sub_domain->variableMng()->usedVariables());
       for (VariableCollection::Enumerator i(variables); ++i;) {
         IVariable* var = *i;
         if (var->property() & IVariable::PNoNeedSync)
@@ -406,12 +455,12 @@ _checkVerif(const String& entry_point_name, Integer index, bool do_verif)
     }
   }
 
-  if (m_common.m_verif_type == TimeLoopMngCommon::VerifSameReplica && pm->replication()->hasReplication()) {
+  if (m_common.m_verif_type == TimeLoopMngUtils::VerifSameReplica && pm->replication()->hasReplication()) {
     _checkVerifSameOnAllReplica(entry_point_name);
   }
 
-  if ((m_common.m_verif_type == TimeLoopMngCommon::VerifRead || m_common.m_verif_type == TimeLoopMngCommon::VerifWrite) && do_verif) {
-    Integer current_iter = subDomain()->commonVariables().globalIteration();
+  if ((m_common.m_verif_type == TimeLoopMngUtils::VerifRead || m_common.m_verif_type == TimeLoopMngUtils::VerifWrite) && do_verif) {
+    Integer current_iter = m_sub_domain->commonVariables().globalIteration();
     if (current_iter >= 0) {
       {
         StringBuilder path = Directory(m_common.m_verif_path).file("verif_file");
@@ -434,7 +483,7 @@ _checkVerif(const String& entry_point_name, Integer index, bool do_verif)
       bool parallel_sequential = pm->isParallel();
       if (m_common.m_verif_same_parallel)
         parallel_sequential = false;
-      if (m_common.m_verif_type == TimeLoopMngCommon::VerifRead) {
+      if (m_common.m_verif_type == TimeLoopMngUtils::VerifRead) {
 
         // Activate this part if we want to save the current values
 #if 0
@@ -457,7 +506,7 @@ _checkVerif(const String& entry_point_name, Integer index, bool do_verif)
                                                                 platform::getEnvironmentVariable("STDENV_VERIF_SKIP_GHOSTS").null());
         }
       }
-      if (m_common.m_verif_type == TimeLoopMngCommon::VerifWrite)
+      if (m_common.m_verif_type == TimeLoopMngUtils::VerifWrite)
         m_common.m_verifier_service->writeReferenceFile();
     }
   }
@@ -471,7 +520,7 @@ _checkVerifSameOnAllReplica(const String& entry_point_name)
 {
   info() << "CHECK: comparing variables values on all replica"
          << " entry_point_name=" << entry_point_name;
-  ISubDomain* sd = subDomain();
+  ISubDomain* sd = m_sub_domain;
   IParallelMng* replica_pm = sd->parallelMng()->replication()->replicaParallelMng();
   IVariableMng* vm = sd->variableMng();
   VariableCollection variables(vm->usedVariables());

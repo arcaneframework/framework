@@ -21,113 +21,12 @@
 
 namespace Arcane
 {
+
+/*---------------------------------------------------------------------------*/
+/*---------------------------------------------------------------------------*/
+
 class IBackwardMng;
-
-/*---------------------------------------------------------------------------*/
-/*---------------------------------------------------------------------------*/
-
-enum class eTimeLoopEventType
-{
-  BeginEntryPoint,
-  EndEntryPoint,
-  BeginIteration,
-  EndIteration
-};
-
-/*---------------------------------------------------------------------------*/
-/*---------------------------------------------------------------------------*/
-
-/*!
- * \brief Reason for stopping the code.
- */
-enum class eTimeLoopStopReason
-{
-  //! Indicates that the code is not yet in stop mode.
-  NoStop = 0,
-  //! No specific reason
-  NoReason = 1,
-  //! Stop due to an error
-  Error = 2,
-  //! Stop because final time was reached
-  FinalTimeReached = 3,
-  //! Stop because maximum number of iterations specified was reached.
-  MaxIterationReached = 4
-};
-
-/*---------------------------------------------------------------------------*/
-/*---------------------------------------------------------------------------*/
-
-class ISubTimeLoopMng
-{
- public:
-
-  virtual ~ISubTimeLoopMng() = default;
-
- public:
-
-  virtual ISubDomain* subDomain() const = 0;
-  /*!
- * \brief Indicates that the compute loop must stop.
- *
- * If \a is_final_time is true, it indicates that the final time has been reached.
- * If \a has_error is true, it indicates that the calculation stopped due to an
- * error. In this case, the application return code will be different from 0.
- */
-  virtual void stopComputeLoop(bool is_final_time, bool has_error = false) = 0;
-  virtual EntryPointCollection loopEntryPoints() = 0;
-  virtual EntryPointCollection usedTimeLoopEntryPoints() = 0;
-  virtual ITimeLoop* usedTimeLoop() const = 0;
-  virtual void doExecNextEntryPoint(bool& is_last) = 0;
-  virtual IEntryPoint* nextEntryPoint() = 0;
-
-  /*!
-   * \brief Starts the execution of a compute loop iteration.
-   *
-   * \retval 0 if the code should continue.
-   * \retval >0 if the calculation stops normally.
-   * \retval <0 if the calculation stops due to an error.
-   */
-  virtual int doOneIteration(Integer& index) = 0;
-
-  /*!
-   * \brief Executes the compute loop.
-   *
-   * The compute loop is executed until the stopComputeLoop() method is called
-   * or the number of loops performed equals \a max_loop if \a max_loop is not 0.
-   * \retval 1 if the code stops normally due to final time reached
-   * \retval 2 if the code stops normally due to \a max_loop reached
-   * \retval <0 if the calculation stops due to an error.
-   */
-  virtual int doComputeLoop(Integer& index, Integer max_loop = 0) = 0;
-
-  //! Executes the exit entry points
-  virtual void execExitEntryPoints() = 0;
-
-  //! Executes the build entry points
-  virtual void execBuildEntryPoints() = 0;
-
-  /*! \brief Executes the initialization entry points.
-   * \param is_continue is true if resuming */
-  virtual void execInitEntryPoints(bool is_continue) = 0;
-
-  //! Executes the entry points after load balancing
-  //virtual void execLoadBalanceEntryPoints() =0;
-
-  //! Executes the entry points after load balancing
-  virtual void execOnMeshChangedEntryPoints() = 0;
-
-  //! Executes the entry points after refinement
-  virtual void execOnMeshRefinementEntryPoints() = 0;
-
-  virtual void execRestoreEntryPoints() = 0;
-
-  virtual IEntryPoint* currentEntryPoint() = 0;
-  virtual Integer nbLoop() const = 0;
-  virtual Integer nbLoopTotal() const = 0;
-
-  virtual void setMaxIteration(Integer max_iteration) = 0;
-  virtual Integer maxIteration() = 0;
-};
+class ISubTimeLoopMng;
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
