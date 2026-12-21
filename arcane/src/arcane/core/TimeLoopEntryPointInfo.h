@@ -58,11 +58,17 @@ class TimeLoopEntryPointInfo
   {
     if (m_name != rhs.m_name)
       return false;
+
     if (m_modules_depend.count() != rhs.m_modules_depend.count())
       return false;
+
     for (Integer i = 0, is = m_modules_depend.count(); i < is; ++i)
       if (m_modules_depend[i] != rhs.m_modules_depend[i])
         return false;
+
+    if (m_sub_loop != rhs.m_sub_loop)
+      return false;
+
     return true;
   }
 
