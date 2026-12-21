@@ -229,7 +229,7 @@ readTimeLoops()
             sub_loops.add(k_node.attrValue(ustr_name));
           }
         }
-        time_loop->setSubLoops(sub_loops);
+        time_loop->setSubTimeLoops(sub_loops);
       }
     }
 

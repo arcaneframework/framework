@@ -5,9 +5,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* ITimeLoopMng.h                                              (C) 2000-2026 */
+/* ISubTimeLoopMng.h                                           (C) 2000-2026 */
 /*                                                                           */
-/* TODO.                                              */
+/* Sub time loop manager interface.                                          */
 /*---------------------------------------------------------------------------*/
 #ifndef ARCANE_CORE_ISUBTIMELOOPMNG_H
 #define ARCANE_CORE_ISUBTIMELOOPMNG_H
@@ -30,6 +30,21 @@ class ISubTimeLoopMngInternal;
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
+/*!
+ * \brief Interface for sub time loop manager.
+ *
+ * The sub time loop consists of three parts, executed in the following order:
+ * \arg initialization (Init)
+ * \arg compute loop (ComputeLoop)
+ * \arg termination (Exit)
+ *
+ * These parts must be specified in the main time loop list of entry points to
+ * be called by Arcane.
+ *
+ * Initialization and termination are called only once.
+ * However, the compute loop is executed as long as no one requests
+ * an explicit stop via the stopComputeLoop() method.
+ */
 class ISubTimeLoopMng
 {
  public:
@@ -39,17 +54,43 @@ class ISubTimeLoopMng
  public:
 
   /*!
- * \brief Indicates that the compute loop must stop.
- *
- * If \a is_final_time is true, it indicates that the final time has been reached.
- * If \a has_error is true, it indicates that the calculation stopped due to an
- * error. In this case, the application return code will be different from 0.
- */
+   * \brief Indicates that the compute loop must stop.
+   *
+   * If \a is_final_time is true, it indicates that the final time has been reached.
+   * If \a has_error is true, it indicates that the calculation stopped due to an
+   * error. In this case, the application return code will be different from 0.
+   */
   virtual void stopComputeLoop(bool has_error) = 0;
+
+  /*!
+   * \brief Returns the list of 'ComputeLoop' type entry points in the sub time loop.
+   */
   virtual EntryPointCollection loopEntryPoints() = 0;
+
+  /*!
+   * \brief List of all entry points for the current time loop.
+   */
   virtual EntryPointCollection usedTimeLoopEntryPoints() = 0;
+
+  /*!
+   * \brief Returns the time loop used.
+   */
   virtual ITimeLoop* usedTimeLoop() const = 0;
+
+  /*!
+   * \brief Executes the next entry point.
+   *
+   * \note If the next entry point is a sub time loop, this method will
+   * execute the sub time loop.
+   *
+   * Returns in \a is_last \e true if the entry point that was just
+   * executed is the last one of the iteration.
+   */
   virtual void doExecNextEntryPoint(bool& is_last) = 0;
+
+  /*!
+   * \brief Returns the next entry point to execute or 0 if there is none.
+   */
   virtual IEntryPoint* nextEntryPoint() = 0;
 
   /*!
@@ -72,36 +113,74 @@ class ISubTimeLoopMng
    */
   virtual int doComputeLoop(Integer& index, Integer max_loop) = 0;
 
-  //! Executes the exit entry points
+  /*!
+   * \brief Executes the exit entry points.
+   */
   virtual void execExitEntryPoints() = 0;
 
-  //! Executes the build entry points
+  /*!
+   * \brief Executes the build entry points.
+   */
   virtual void execBuildEntryPoints() = 0;
 
-  /*! \brief Executes the initialization entry points.
-   * \param is_continue is true if resuming */
+  /*!
+   * \brief Executes the initialization entry points.
+   * \param is_continue is true if resuming.
+   */
   virtual void execInitEntryPoints(bool is_continue) = 0;
 
-  //! Executes the entry points after load balancing
+  /*!
+   * \brief Executes the entry points after load balancing.
+   */
   //virtual void execLoadBalanceEntryPoints() =0;
 
-  //! Executes the entry points after load balancing
+  /*!
+   * \brief Executes the entry points after a mesh change.
+   */
   virtual void execOnMeshChangedEntryPoints() = 0;
 
-  //! Executes the entry points after refinement
+  /*!
+   * \brief Executes the entry points after refinement.
+   */
   virtual void execOnMeshRefinementEntryPoints() = 0;
 
+  /*!
+   * \brief Executes the entry points after restoration.
+   */
   virtual void execRestoreEntryPoints() = 0;
 
+  /*!
+   * \brief Returns the entry point currently being executed or 0 if there is none.
+   */
   virtual IEntryPoint* currentEntryPoint() = 0;
+
+  /*!
+   * \brief Number of compute loops performed.
+   *
+   * If it's a sub time loop executed by a main time loop, the number of loops
+   * is reset to 0 after a stopComputeLoop() call. To get the total number of
+   * loops, use the \c nbLoopTotal() method.
+   */
   virtual Integer nbLoop() const = 0;
+
+  /*!
+   * \brief Number of compute loops performed.
+   */
   virtual Integer nbLoopTotal() const = 0;
 
+  /*!
+   * \brief Method allowing to set the number of iterations to do before stopping.
+   */
   virtual void setMaxIteration(Integer max_iteration) = 0;
+
+  /*!
+   * \brief Method allowing to get the number of iterations to do before stopping.
+   */
   virtual Integer maxIteration() = 0;
 
-
-  //! Positions the reason for stopping the code
+  /*!
+   * \brief Positions the reason for stopping the code.
+   */
   virtual void setStopReason(eTimeLoopStopReason reason) = 0;
 
   /*!
@@ -119,7 +198,9 @@ class ISubTimeLoopMng
    */
   virtual IObservable* observable(eTimeLoopEventType type) = 0;
 
-public:
+ public:
+
+  //! Internal Arcane API
   virtual ISubTimeLoopMngInternal* _internalApi() = 0;
 };
 

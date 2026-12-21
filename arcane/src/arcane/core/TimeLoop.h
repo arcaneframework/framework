@@ -61,8 +61,8 @@ class ARCANE_CORE_EXPORT TimeLoop
   TimeLoopSingletonServiceInfoCollection singletonServices() const override;
   void setSingletonServices(const TimeLoopSingletonServiceInfoCollection& c) override;
   IConfiguration* configuration() override;
-  StringCollection subLoops() const override;
-  void setSubLoops(const StringCollection&) override;
+  StringCollection subTimeLoops() const override;
+  void setSubTimeLoops(const StringCollection&) override;
 
  public:
 

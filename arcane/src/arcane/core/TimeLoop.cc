@@ -282,7 +282,7 @@ configuration()
 /*---------------------------------------------------------------------------*/
 
 StringCollection TimeLoop::
-subLoops() const
+subTimeLoops() const
 {
   return m_p->m_sub_loops;
 }
@@ -291,7 +291,7 @@ subLoops() const
 /*---------------------------------------------------------------------------*/
 
 void TimeLoop::
-setSubLoops(const StringCollection& sub_loops)
+setSubTimeLoops(const StringCollection& sub_loops)
 {
   m_p->m_sub_loops.clone(sub_loops);
 }

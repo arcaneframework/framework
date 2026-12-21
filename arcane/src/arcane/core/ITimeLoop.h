@@ -117,9 +117,11 @@ class ARCANE_CORE_EXPORT ITimeLoop
   //! Configuration options
   virtual IConfiguration* configuration() = 0;
 
-  virtual StringCollection subLoops() const = 0;
+  //! List of names of sub time loops.
+  virtual StringCollection subTimeLoops() const = 0;
 
-  virtual void setSubLoops(const StringCollection&) = 0;
+  //! Sets the list of sub time loops.
+  virtual void setSubTimeLoops(const StringCollection&) = 0;
 };
 
 /*---------------------------------------------------------------------------*/

@@ -5,9 +5,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* SubLoopEntryPoint.h                                               (C) 2000-2026 */
+/* SubLoopEntryPoint.h                                         (C) 2000-2026 */
 /*                                                                           */
-/* Time loop manager.                                                        */
+/* Special entry point calling a sub loop.                                   */
 /*---------------------------------------------------------------------------*/
 #ifndef ARCANE_CORE_INTERNAL_SUBLOOPENTRYPOINT_H
 #define ARCANE_CORE_INTERNAL_SUBLOOPENTRYPOINT_H

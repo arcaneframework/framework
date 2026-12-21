@@ -5,9 +5,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* SubLoopEntryPoint.cc                                              (C) 2000-2026 */
+/* SubLoopEntryPoint.cc                                        (C) 2000-2026 */
 /*                                                                           */
-/* Time loop manager.                                                        */
+/* Special entry point calling a sub loop.                                   */
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
@@ -38,7 +38,7 @@ subDomain() const
 IModule* SubLoopEntryPoint::
 module() const
 {
-  ARCANE_FATAL("TODO msg");
+  ARCANE_FATAL("A SubLoopEntryPoint doesn't have a module.");
 }
 
 /*---------------------------------------------------------------------------*/

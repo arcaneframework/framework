@@ -5,9 +5,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* ITimeLoopMng.h                                              (C) 2000-2026 */
+/* ISubTimeLoopMngInternal.h                                   (C) 2000-2026 */
 /*                                                                           */
-/* TODO.                                              */
+/* Sub time loop manager internal part interface.                            */
 /*---------------------------------------------------------------------------*/
 #ifndef ARCANE_CORE_INTERNAL_ISUBTIMELOOPMNGINTERNAL_H
 #define ARCANE_CORE_INTERNAL_ISUBTIMELOOPMNGINTERNAL_H

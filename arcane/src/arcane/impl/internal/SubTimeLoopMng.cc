@@ -5,9 +5,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* SubTimeLoopMng.cc                                              (C) 2000-2026 */
+/* SubTimeLoopMng.cc                                           (C) 2000-2026 */
 /*                                                                           */
-/* Time loop manager.                                                        */
+/* Sub time loop manager.                                                    */
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
@@ -122,7 +122,9 @@ doOneIteration(Integer& index)
 
     if (ep->subTimeLoopMng() != nullptr) {
       m_current_entry_point_ptr = ep;
+      m_observables[eTimeLoopEventType::BeginEntryPoint]->notifyAllObservers();
       ep->subTimeLoopMng()->doComputeLoop(index, 0);
+      m_observables[eTimeLoopEventType::EndEntryPoint]->notifyAllObservers();
       m_current_entry_point_ptr = nullptr;
       continue;
     }
@@ -224,7 +226,19 @@ doExecNextEntryPoint(bool& is_last)
   if (m_internal_api.m_current_entry_point >= cl.count())
     m_internal_api.m_current_entry_point = 0;
 
-  _execOneEntryPoint(cl[m_internal_api.m_current_entry_point]);
+  IEntryPoint* ep = cl[m_internal_api.m_current_entry_point];
+
+  if (ep->subTimeLoopMng() == nullptr) {
+    _execOneEntryPoint(cl[m_internal_api.m_current_entry_point]);
+  }
+  else {
+    Integer index = 0;
+    m_current_entry_point_ptr = ep;
+    m_observables[eTimeLoopEventType::BeginEntryPoint]->notifyAllObservers();
+    ep->subTimeLoopMng()->doComputeLoop(index, 0);
+    m_observables[eTimeLoopEventType::EndEntryPoint]->notifyAllObservers();
+    m_current_entry_point_ptr = nullptr;
+  }
 
   ++m_internal_api.m_current_entry_point;
 
@@ -262,7 +276,9 @@ execInitEntryPoints(bool is_continue)
     }
     else {
       m_current_entry_point_ptr = ic;
+      m_observables[eTimeLoopEventType::BeginEntryPoint]->notifyAllObservers();
       ic->subTimeLoopMng()->execInitEntryPoints(is_continue);
+      m_observables[eTimeLoopEventType::EndEntryPoint]->notifyAllObservers();
       m_current_entry_point_ptr = nullptr;
     }
   }
@@ -285,7 +301,9 @@ execExitEntryPoints()
     }
     else {
       m_current_entry_point_ptr = ic;
+      m_observables[eTimeLoopEventType::BeginEntryPoint]->notifyAllObservers();
       ic->subTimeLoopMng()->execExitEntryPoints();
+      m_observables[eTimeLoopEventType::EndEntryPoint]->notifyAllObservers();
       m_current_entry_point_ptr = nullptr;
     }
   }
@@ -308,7 +326,9 @@ execRestoreEntryPoints()
     }
     else {
       m_current_entry_point_ptr = ic;
+      m_observables[eTimeLoopEventType::BeginEntryPoint]->notifyAllObservers();
       ic->subTimeLoopMng()->execRestoreEntryPoints();
+      m_observables[eTimeLoopEventType::EndEntryPoint]->notifyAllObservers();
       m_current_entry_point_ptr = nullptr;
     }
   }
@@ -332,7 +352,9 @@ execBuildEntryPoints()
     }
     else {
       m_current_entry_point_ptr = ic;
+      m_observables[eTimeLoopEventType::BeginEntryPoint]->notifyAllObservers();
       ic->subTimeLoopMng()->execBuildEntryPoints();
+      m_observables[eTimeLoopEventType::EndEntryPoint]->notifyAllObservers();
       m_current_entry_point_ptr = nullptr;
     }
   }
@@ -356,7 +378,9 @@ execOnMeshChangedEntryPoints()
     }
     else {
       m_current_entry_point_ptr = ic;
+      m_observables[eTimeLoopEventType::BeginEntryPoint]->notifyAllObservers();
       ic->subTimeLoopMng()->execOnMeshChangedEntryPoints();
+      m_observables[eTimeLoopEventType::EndEntryPoint]->notifyAllObservers();
       m_current_entry_point_ptr = nullptr;
     }
   }
@@ -380,7 +404,9 @@ execOnMeshRefinementEntryPoints()
     }
     else {
       m_current_entry_point_ptr = ic;
+      m_observables[eTimeLoopEventType::BeginEntryPoint]->notifyAllObservers();
       ic->subTimeLoopMng()->execOnMeshRefinementEntryPoints();
+      m_observables[eTimeLoopEventType::EndEntryPoint]->notifyAllObservers();
       m_current_entry_point_ptr = nullptr;
     }
   }

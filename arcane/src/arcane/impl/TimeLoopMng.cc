@@ -11,9 +11,6 @@
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-#include "arcane/impl/internal/SubLoopEntryPoint.h"
-#include "arcane/impl/internal/SubTimeLoopMng.h"
-
 #include "arcane/utils/Iterator.h"
 #include "arcane/utils/List.h"
 #include "arcane/utils/ScopedPtr.h"
@@ -78,12 +75,14 @@
 #include "arcane/core/IVariableSynchronizerMng.h"
 #include "arcane/core/VariableComparer.h"
 #include "arcane/core/TimeLoopMngUtils.h"
+#include "arcane/core/internal/ISubTimeLoopMngInternal.h"
 
 #include "arcane/accelerator/core/IAcceleratorMng.h"
 #include "arcane/accelerator/core/Runner.h"
-#include "arcane/core/internal/ISubTimeLoopMngInternal.h"
 
 #include "arcane/impl/DefaultBackwardMng.h"
+#include "arcane/impl/internal/SubLoopEntryPoint.h"
+#include "arcane/impl/internal/SubTimeLoopMng.h"
 
 #include <algorithm>
 #include <map>
@@ -189,7 +188,7 @@ class TimeLoopMng
   void setStopReason(eTimeLoopStopReason reason) override { m_self_loop.setStopReason(reason); }
   eTimeLoopStopReason stopReason() const override { return m_self_loop.stopReason(); }
 
-  ISubTimeLoopMng* currentSubLoop() const override;
+  ISubTimeLoopMng* currentSubTimeLoopMng() const override;
 
   void execRestoreEntryPoints();
   void execOnMeshChangedEntryPoints() override;
@@ -503,7 +502,7 @@ execBuildEntryPoints()
 /*---------------------------------------------------------------------------*/
 
 ISubTimeLoopMng* TimeLoopMng::
-currentSubLoop() const
+currentSubTimeLoopMng() const
 {
   if (m_common.m_sub_loop_call.empty()) {
     return nullptr;
@@ -1031,7 +1030,7 @@ _subLoopOfLoop(ITimeLoop* loop, std::map<ITimeLoop*, Int8>& colors)
     color_loop = 1;
   }
 
-  StringCollection sub_loops = loop->subLoops();
+  StringCollection sub_loops = loop->subTimeLoops();
 
   for (const String& elem : sub_loops) {
     ITimeLoop* sub_loop = nullptr;

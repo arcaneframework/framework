@@ -151,6 +151,12 @@ class ARCANE_CORE_EXPORT IEntryPoint
   //! Returns the properties of the entry point.
   virtual int property() const = 0;
 
+  /*!
+   * \brief Return the sub time loop manager associated to this entry point.
+   *
+   * \return A sub time loop manager ptr if this entry point is a sub loop
+   * entry point, nullptr otherwise.
+   */
   virtual ISubTimeLoopMng* subTimeLoopMng() const = 0;
 };
 

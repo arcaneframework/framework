@@ -25,6 +25,9 @@ namespace Arcane
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
+/*!
+ * \brief Utils class for TimeLoopMng and SubTimeLoopMng classes.
+ */
 class TimeLoopMngUtils
 {
  public:

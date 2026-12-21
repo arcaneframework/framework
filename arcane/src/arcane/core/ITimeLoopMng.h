@@ -101,7 +101,10 @@ class ITimeLoopMng
   virtual EntryPointCollection usedTimeLoopEntryPoints() = 0;
 
   /*!
-   * Executes the next entry point.
+   * \brief Executes the next entry point.
+   *
+   * \note If the next entry point is a sub time loop, this method will
+   * execute the sub time loop.
    *
    * Returns in \a is_last \e true if the entry point that was just
    * executed is the last one of the iteration.
@@ -272,7 +275,12 @@ class ITimeLoopMng
    */
   virtual eTimeLoopStopReason stopReason() const = 0;
 
-  virtual ISubTimeLoopMng* currentSubLoop() const = 0;
+  /*!
+   * \brief Method allowing to get the currently used sub time loop manager.
+   * \note The main time loop has a sub time loop manager too.
+   * \return The currently used sub time loop manager.
+   */
+  virtual ISubTimeLoopMng* currentSubTimeLoopMng() const = 0;
 };
 
 /*---------------------------------------------------------------------------*/
