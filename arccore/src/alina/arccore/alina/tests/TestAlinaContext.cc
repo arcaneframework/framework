@@ -33,7 +33,6 @@ using namespace Arcane::Alina;
 // must return a const reference so that a const 'AlinaContext' cannot be used
 // to modify the shared context.
 static_assert(std::is_same_v<decltype(std::declval<const AlinaContext&>().queue()), const Accelerator::RunQueue&>);
-static_assert(std::is_same_v<decltype(std::declval<AlinaContext&>().queue()), Accelerator::RunQueue&>);
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -92,21 +91,6 @@ TEST(alina_test_alina_context, distinct_contexts_are_independent)
   AlinaContext ctx1(_makeSequentialQueue());
   AlinaContext ctx2(_makeSequentialQueue());
   EXPECT_NE(&ctx1.queue(), &ctx2.queue());
-}
-
-/*---------------------------------------------------------------------------*/
-
-TEST(alina_test_alina_context, queue_modification_is_shared_between_copies)
-{
-  AlinaContext ctx;
-  AlinaContext copy(ctx);
-  EXPECT_TRUE(copy.queue().isNull());
-
-  // Modifying the queue through the non-const accessor of one copy
-  // is visible from the other copies.
-  ctx.queue() = _makeSequentialQueue();
-  EXPECT_FALSE(copy.queue().isNull());
-  EXPECT_FALSE(ctx.queue().isNull());
 }
 
 /*---------------------------------------------------------------------------*/

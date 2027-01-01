@@ -30,11 +30,29 @@ class AlinaContextImpl;
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
+/*!
+ * \brief Execution context for Alina solvers.
+ *
+ * This class uses reference semantics: all the copies of an instance
+ * share the same underlying context, including the associated 'RunQueue'.
+ * The context is destroyed when the last copy is destroyed.
+ *
+ * The default constructor builds a context with a null queue
+ * (i.e. 'queue().isNull()' is true). A null queue cannot be used
+ * to launch commands.
+ *
+ * After a move construction or a move assignment, the moved-from instance
+ * is only valid for being destroyed or assigned. In particular, calling
+ * 'queue()' on a moved-from instance is invalid and triggers an
+ * 'ARCCORE_CHECK_PTR' failure in Debug and Check builds.
+ */
 class ARCCORE_ALINA_EXPORT AlinaContext
 {
  public:
 
+  //! Builds a context with a null queue.
   AlinaContext();
+  //! Builds a context associated with the queue \a queue.
   explicit AlinaContext(const RunQueue& queue);
   ~AlinaContext();
 
@@ -47,8 +65,8 @@ class ARCCORE_ALINA_EXPORT AlinaContext
 
  public:
 
+  //! Returns the queue associated with the context.
   const RunQueue& queue() const;
-  RunQueue& queue();
 
  private:
 
