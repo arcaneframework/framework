@@ -1,11 +1,11 @@
 ﻿// -*- tab-width: 2; indent-tabs-mode: nil; coding: utf-8-with-signature -*-
 //-----------------------------------------------------------------------------
-// Copyright 2000-2026 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
+// Copyright 2000-2027 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
 // See the top-level COPYRIGHT file for details.
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* BuiltinBackend.h                                            (C) 2000-2026 */
+/* BuiltinBackend.h                                            (C) 2000-2027 */
 /*                                                                           */
 /* Builtin backend using CSR matrix.                                         */
 /*---------------------------------------------------------------------------*/
@@ -297,12 +297,16 @@ struct inner_product_impl<Vec1, Vec2,
 
   static return_type get(const Vec1& x, const Vec2& y)
   {
+#ifdef ARCCORE_ALINA_DETERMINISTIC_REDUCTIONS
+    return deterministic(x, y);
+#else
     if (ConcurrencyBase::maxAllowedThread() > 1) {
       return parallel(x, y);
     }
     else {
       return serial(x, y);
     }
+#endif
   }
 
   static return_type serial(const Vec1& x, const Vec2& y)
@@ -334,7 +338,7 @@ struct inner_product_impl<Vec1, Vec2,
     for (Int32 i = 0; i < nb_thread; ++i)
       sum[i] = zero;
     // NOTE GG: NOT reproducible
-    
+
     arccoreParallelFor(0, n, ForLoopRunInfo{}, [&](Int32 begin, Int32 size) {
       const int tid = TaskFactory::currentTaskThreadIndex();
       return_type s = zero;
@@ -354,6 +358,57 @@ struct inner_product_impl<Vec1, Vec2,
     }
     return total;
   }
+
+#ifdef ARCCORE_ALINA_DETERMINISTIC_REDUCTIONS
+  /*
+   * Deterministic inner product: splits the vector into fixed-size blocks,
+   * sums each block with Kahan compensation, and combines the block sums
+   * in order. The result depends only on the vector size, not on the
+   * thread count. Per-thread work is still parallel.
+   */
+  static return_type deterministic(const Vec1& x, const Vec2& y)
+  {
+    const size_t n = x.size();
+    constexpr size_t block_size = 4096;
+    const size_t nb_blocks = (n + block_size - 1) / block_size;
+    const return_type zero = math::zero<return_type>();
+
+    if (nb_blocks == 0)
+      return zero;
+
+    SmallArray<return_type, 256> block_sums;
+    block_sums.resize(nb_blocks, zero);
+    SmallSpan<return_type> sums = block_sums.view();
+
+    arccoreParallelFor(0, static_cast<Int32>(nb_blocks), ForLoopRunInfo{}, [&](Int32 begin, Int32 size) {
+      for (Int32 b = begin; b < (begin + size); ++b) {
+        const size_t block_begin = static_cast<size_t>(b) * block_size;
+        const size_t block_end = std::min(block_begin + block_size, n);
+
+        return_type s = zero;
+        return_type c = zero;
+        for (size_t i = block_begin; i < block_end; ++i) {
+          return_type d = math::inner_product(x[i], y[i]) - c;
+          return_type t = s + d;
+          c = (t - s) - d;
+          s = t;
+        }
+        sums[b] = s;
+      }
+    });
+
+    // Combine block sums in order for determinism.
+    return_type total = zero;
+    return_type c = zero;
+    for (size_t b = 0; b < nb_blocks; ++b) {
+      return_type d = sums[b] - c;
+      return_type t = total + d;
+      c = (t - total) - d;
+      total = t;
+    }
+    return total;
+  }
+#endif
 };
 
 /*---------------------------------------------------------------------------*/

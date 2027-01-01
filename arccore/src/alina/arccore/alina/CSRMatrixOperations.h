@@ -1,11 +1,11 @@
 ﻿// -*- tab-width: 2; indent-tabs-mode: nil; coding: utf-8-with-signature -*-
 //-----------------------------------------------------------------------------
-// Copyright 2000-2026 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
+// Copyright 2000-2027 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
 // See the top-level COPYRIGHT file for details.
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* CSRMatrixOperations.h                                       (C) 2000-2026 */
+/* CSRMatrixOperations.h                                       (C) 2000-2027 */
 /*                                                                           */
 /* Operations on CSRMatrix.                                                  */
 /*---------------------------------------------------------------------------*/
@@ -103,6 +103,11 @@ product(const CSRMatrix<Val, Col, Ptr>& A, const CSRMatrix<Val, Col, Ptr>& B, bo
 {
   auto C = std::make_shared<CSRMatrix<Val, Col, Ptr>>();
 
+#ifdef ARCCORE_ALINA_DETERMINISTIC_REDUCTIONS
+  // When deterministic reductions are enabled, always use spgemm_saad
+  // so that results are bit-identical regardless of thread count.
+  spgemm_saad(A, B, *C, sort);
+#else
   const int max_nb_threads = ConcurrencyBase::maxAllowedThread();
 
   // TODO: find a way to configure this value for testing purpose.
@@ -112,6 +117,7 @@ product(const CSRMatrix<Val, Col, Ptr>& A, const CSRMatrix<Val, Col, Ptr>& B, bo
   else {
     spgemm_saad(A, B, *C, sort);
   }
+#endif
 
   return C;
 }
