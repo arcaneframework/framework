@@ -37,18 +37,7 @@ static_assert(std::is_same_v<decltype(std::declval<const AlinaContext&>().queue(
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
 
-namespace
-{
-
-// Creates a non-null queue using the sequential execution policy.
-// No accelerator runtime initialization is needed for this policy.
-Accelerator::RunQueue _makeSequentialQueue()
-{
-  Accelerator::Runner runner(Accelerator::eExecutionPolicy::Sequential);
-  return Accelerator::makeQueue(runner);
-}
-
-} // namespace
+using namespace Arcane::Accelerator;
 
 /*---------------------------------------------------------------------------*/
 /*---------------------------------------------------------------------------*/
@@ -63,7 +52,9 @@ TEST(alina_test_alina_context, default_context_has_null_queue)
 
 TEST(alina_test_alina_context, construct_with_queue)
 {
-  AlinaContext ctx(_makeSequentialQueue());
+  Runner runner(eExecutionPolicy::Sequential);
+  RunQueue queue(makeQueue(runner));
+  AlinaContext ctx(queue);
   EXPECT_FALSE(ctx.queue().isNull());
 }
 
@@ -71,7 +62,9 @@ TEST(alina_test_alina_context, construct_with_queue)
 
 TEST(alina_test_alina_context, copies_share_same_context)
 {
-  AlinaContext ctx(_makeSequentialQueue());
+  Runner runner(eExecutionPolicy::Sequential);
+  RunQueue queue(makeQueue(runner));
+  AlinaContext ctx(queue);
   AlinaContext copy1(ctx);
   AlinaContext copy2;
   copy2 = ctx;
@@ -88,8 +81,10 @@ TEST(alina_test_alina_context, copies_share_same_context)
 
 TEST(alina_test_alina_context, distinct_contexts_are_independent)
 {
-  AlinaContext ctx1(_makeSequentialQueue());
-  AlinaContext ctx2(_makeSequentialQueue());
+  Runner runner(eExecutionPolicy::Sequential);
+  RunQueue queue(makeQueue(runner));
+  AlinaContext ctx1(queue);
+  AlinaContext ctx2(queue);
   EXPECT_NE(&ctx1.queue(), &ctx2.queue());
 }
 
@@ -97,7 +92,9 @@ TEST(alina_test_alina_context, distinct_contexts_are_independent)
 
 TEST(alina_test_alina_context, move_transfers_context)
 {
-  AlinaContext ctx(_makeSequentialQueue());
+  Runner runner(eExecutionPolicy::Sequential);
+  RunQueue queue(makeQueue(runner));
+  AlinaContext ctx(queue);
   AlinaContext reference(ctx);
   AlinaContext moved(std::move(ctx));
 
@@ -111,7 +108,9 @@ TEST(alina_test_alina_context, move_transfers_context)
 
 TEST(alina_test_alina_context, self_copy_assignment_is_safe)
 {
-  AlinaContext ctx(_makeSequentialQueue());
+  Runner runner(eExecutionPolicy::Sequential);
+  RunQueue queue(makeQueue(runner));
+  AlinaContext ctx(queue);
   const Accelerator::RunQueue* addr = &ctx.queue();
 
   ctx = ctx;
@@ -123,13 +122,15 @@ TEST(alina_test_alina_context, self_copy_assignment_is_safe)
 
 TEST(alina_test_alina_context, self_move_assignment_leaves_valid_instance)
 {
-  AlinaContext ctx(_makeSequentialQueue());
+  Runner runner(eExecutionPolicy::Sequential);
+  RunQueue queue(makeQueue(runner));
+  AlinaContext ctx(queue);
 
   ctx = std::move(ctx);
 
   // After a self move-assignment the instance must still be usable:
   // it can be assigned a new value and destroyed.
-  AlinaContext other(_makeSequentialQueue());
+  AlinaContext other(queue);
   ctx = other;
   EXPECT_FALSE(ctx.queue().isNull());
 }
@@ -139,7 +140,9 @@ TEST(alina_test_alina_context, self_move_assignment_leaves_valid_instance)
 TEST(alina_test_alina_context, concurrent_copy_and_destroy)
 {
   // Exercise the atomic reference counter of the shared implementation.
-  AlinaContext ctx(_makeSequentialQueue());
+  Runner runner(eExecutionPolicy::Sequential);
+  RunQueue queue(makeQueue(runner));
+  AlinaContext ctx(queue);
   constexpr int nb_threads = 4;
   constexpr int nb_iterations = 1000;
 
