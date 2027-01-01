@@ -4,6 +4,7 @@
   AlinaUtils.cc
   AlinaLib.h
   AlinaLib.cc
+  AlinaContext.cc
 )
 
 # Files not installed with this component
