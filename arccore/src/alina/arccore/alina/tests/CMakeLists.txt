@@ -17,6 +17,7 @@ endif()
 
 set(SOURCE_FILES
   SampleProblemCommon.h
+  TestAlinaContext.cc
   TestAlinaLib.cc
   TestCSRMatrixView.cc
   TestQR.cc
