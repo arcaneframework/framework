@@ -51,6 +51,14 @@ if (TARGET alina_eigen_target)
   )
 endif()
 
+# ----------------------------------------------------------------------------
+# Add CUDA test if CUDA is available
+# ----------------------------------------------------------------------------
+if (ARCCORE_HAS_CUDA)
+  list(APPEND SOURCE_FILES TestSolverCuda.cc)
+  set_source_files_properties(TestSolverCuda.cc PROPERTIES LANGUAGE CUDA)
+endif()
+
 set(ACCELERATOR_FILES
 )
 
@@ -67,6 +75,9 @@ target_link_libraries(arccore_alina.tests PUBLIC
 
 if (TARGET alina_eigen_target)
   target_link_libraries(arccore_alina.tests PUBLIC alina_eigen_target)
+endif()
+if (TARGET cuda_target)
+  target_link_libraries(arccore_alina.tests PUBLIC cuda_target)
 endif()
 if (ARCCORE_ENABLE_TBB)
   target_compile_definitions(arccore_alina.tests PRIVATE ARCCORE_HAS_ACCELERATOR_THREAD)
