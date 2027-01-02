@@ -54,7 +54,7 @@ endif()
 # ----------------------------------------------------------------------------
 # Add CUDA test if CUDA is available
 # ----------------------------------------------------------------------------
-if (ARCCORE_HAS_CUDA)
+if (TARGET cuda_target)
   list(APPEND SOURCE_FILES TestSolverCuda.cc)
   set_source_files_properties(TestSolverCuda.cc PROPERTIES LANGUAGE CUDA)
 endif()
