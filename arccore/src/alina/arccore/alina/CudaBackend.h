@@ -1,11 +1,11 @@
 ﻿// -*- tab-width: 2; indent-tabs-mode: nil; coding: utf-8-with-signature -*-
 //-----------------------------------------------------------------------------
-// Copyright 2000-2026 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
+// Copyright 2000-2027 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
 // See the top-level COPYRIGHT file for details.
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* CudaBackend.h                                               (C) 2000-2026 */
+/* CudaBackend.h                                               (C) 2000-2027 */
 /*                                                                           */
 /* backend using Cuda runtime.                                               */
 /*---------------------------------------------------------------------------*/
@@ -31,6 +31,7 @@
 #include "arccore/alina/AlinaUtils.h"
 
 #include <thrust/device_vector.h>
+#include <thrust/tuple.h>
 #include <thrust/fill.h>
 #include <thrust/copy.h>
 #include <thrust/gather.h>
@@ -78,7 +79,7 @@ struct cuda_skyline_lu : SkylineLUSolver<T>
   }
 };
 
-}
+} // namespace Arcane::Alina::solver
 
 namespace Arcane::Alina::backend::detail
 {
@@ -355,22 +356,22 @@ struct cuda
 
   /// Copy matrix from builtin backend.
   static std::shared_ptr<matrix>
-  copy_matrix(std::shared_ptr<typename BuiltinBackend<real>::matrix> A, const params& prm)
+  copy_matrix(std::shared_ptr<typename BuiltinBackend<real, col_type, ptr_type>::matrix> A, const params& prm)
   {
     return std::make_shared<matrix>(backend::nbRow(*A), backend::nbColumn(*A),
-                                    A->ptr, A->col, A->val, prm.cusparse_handle);
+                                    A->ptr.data(), A->col.data(), A->val.data(), prm.cusparse_handle);
   }
 
   /// Copy vector from builtin backend.
   static std::shared_ptr<vector>
-  copy_vector(typename BuiltinBackend<real>::vector const& x, const params&)
+  copy_vector(typename BuiltinBackend<real,col_type,ptr_type>::vector const& x, const params&)
   {
     return std::make_shared<vector>(x.data(), x.data() + x.size());
   }
 
   /// Copy vector from builtin backend.
   static std::shared_ptr<vector>
-  copy_vector(std::shared_ptr<typename BuiltinBackend<real>::vector> x, const params& prm)
+  copy_vector(std::shared_ptr<typename BuiltinBackend<real, col_type, ptr_type>::vector> x, const params& prm)
   {
     return copy_vector(*x, prm);
   }
@@ -384,7 +385,7 @@ struct cuda
 
   /// Create direct solver for coarse level
   static std::shared_ptr<direct_solver>
-  create_solver(std::shared_ptr<typename BuiltinBackend<real>::matrix> A, const params& prm)
+  create_solver(std::shared_ptr<typename BuiltinBackend<real, col_type, ptr_type>::matrix> A, const params& prm)
   {
     return std::make_shared<direct_solver>(A, prm);
   }

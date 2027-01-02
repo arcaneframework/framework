@@ -1,11 +1,11 @@
 ﻿// -*- tab-width: 2; indent-tabs-mode: nil; coding: utf-8-with-signature -*-
 //-----------------------------------------------------------------------------
-// Copyright 2000-2026 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
+// Copyright 2000-2027 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
 // See the top-level COPYRIGHT file for details.
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* SkylineLUSolver.h                                           (C) 2000-2026 */
+/* SkylineLUSolver.h                                           (C) 2000-2027 */
 /*                                                                           */
 /* Direct solver that uses Skyline LU factorization.                         */
 /*---------------------------------------------------------------------------*/
@@ -165,7 +165,7 @@ class SkylineLUSolver
     // into the correct places in the skyline format
     for (int i = 0; i < n; ++i) {
       for (auto a = backend::row_begin(A, i); a; ++a) {
-        int j = a.col();
+        auto j = a.col();
         value_type v = a.value();
 
         int newi = invperm[i];

@@ -1,11 +1,11 @@
 ﻿// -*- tab-width: 2; indent-tabs-mode: nil; coding: utf-8-with-signature -*-
 //-----------------------------------------------------------------------------
-// Copyright 2000-2026 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
+// Copyright 2000-2027 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
 // See the top-level COPYRIGHT file for details.
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
 /*---------------------------------------------------------------------------*/
-/* CPRDynamicRowSumPreconditioner.h                            (C) 2000-2026 */
+/* CPRDynamicRowSumPreconditioner.h                            (C) 2000-2027 */
 /*                                                                           */
 /* CPR preconditioner with Dynamic Row Sum modification.                     */
 /*---------------------------------------------------------------------------*/
@@ -59,6 +59,8 @@ class CPRDynamicRowSumPreconditioner
   typedef typename PPrecond::backend_type backend_type_p;
 
   typedef typename backend_type::value_type value_type;
+  typedef typename backend_type::col_type col_type;
+  typedef typename backend_type::ptr_type ptr_type;
   typedef typename math::scalar_of<value_type>::type scalar_type;
   typedef typename backend_type::matrix matrix;
   typedef typename backend_type::vector vector;
@@ -68,8 +70,8 @@ class CPRDynamicRowSumPreconditioner
 
   typedef typename backend_type::params backend_params;
 
-  typedef typename BuiltinBackend<value_type>::matrix build_matrix;
-  typedef typename BuiltinBackend<value_type_p>::matrix build_matrix_p;
+  typedef typename BuiltinBackend<value_type, col_type, ptr_type>::matrix build_matrix;
+  typedef typename BuiltinBackend<value_type_p, col_type, ptr_type>::matrix build_matrix_p;
 
   struct params
   {

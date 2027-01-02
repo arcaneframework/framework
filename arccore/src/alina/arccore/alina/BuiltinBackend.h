@@ -186,8 +186,8 @@ struct is_builtin_vector<numa_vector<V>> : std::true_type
 //---------------------------------------------------------------------------
 // Specialization of backend interface
 //---------------------------------------------------------------------------
-template <typename T1, typename T2>
-struct backends_compatible<BuiltinBackend<T1>, BuiltinBackend<T2>> : std::true_type
+template <typename T1, typename T2, typename C, typename P>
+struct backends_compatible<BuiltinBackend<T1, C, P>, BuiltinBackend<T2, C, P>> : std::true_type
 {};
 
 template <typename V, typename C, typename P>
