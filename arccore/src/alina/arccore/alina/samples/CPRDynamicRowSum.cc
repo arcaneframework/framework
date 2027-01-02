@@ -1,6 +1,6 @@
 ﻿// -*- tab-width: 2; indent-tabs-mode: nil; coding: utf-8-with-signature -*-
 //-----------------------------------------------------------------------------
-// Copyright 2000-2026 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
+// Copyright 2000-2027 CEA (www.cea.fr) IFPEN (www.ifpenergiesnouvelles.com)
 // See the top-level COPYRIGHT file for details.
 // SPDX-License-Identifier: Apache-2.0
 //-----------------------------------------------------------------------------
@@ -30,7 +30,7 @@
 #    define SOLVER_BACKEND_BUILTIN
 #  endif
 #include "arccore/alina/BuiltinBackend.h"
-typedef Arcane::Alina::BuiltinBackend<double> Backend;
+typedef Arcane::Alina::BuiltinBackend<double,Arcane::Int64,Arcane::Int64> Backend;
 #endif
 
 #if defined(SOLVER_BACKEND_BUILTIN)
@@ -92,10 +92,9 @@ void solve_cpr(const Alina::AlinaContext& context,
   using SPrecond = Alina::RelaxationAsPreconditioner<Backend, Alina::RelaxationRuntime>;
 
   prof.tic("setup");
-  Alina::PreconditionedSolver<
-    Alina::preconditioner::CPRDynamicRowSumPreconditioner<PPrecond, SPrecond>,
-    Alina::SolverRuntime<Backend>>
-  solve(context, K, prm, bprm);
+  using SolverType = Alina::PreconditionedSolver<Alina::preconditioner::CPRDynamicRowSumPreconditioner<PPrecond, SPrecond>,
+                                                 Alina::SolverRuntime<Backend>>;
+  SolverType solve(context, K, prm, bprm);
   prof.toc("setup");
 
   std::cout << solve.precond() << std::endl;
@@ -123,8 +122,10 @@ void solve_block_cpr(const Alina::AlinaContext& context, const Matrix& K, const 
   typedef Alina::StaticMatrix<double, B, B> val_type;
   typedef Alina::StaticMatrix<double, B, 1> rhs_type;
 
-  typedef Alina::BuiltinBackend<val_type> SBackend;
-  typedef Alina::BuiltinBackend<double> PBackend;
+  using col_type = Backend::col_type;
+  using ptr_type = Backend::ptr_type;
+  typedef Alina::BuiltinBackend<val_type, col_type, ptr_type> SBackend;
+  typedef Alina::BuiltinBackend<double, col_type, ptr_type> PBackend;
 
   using PPrecond = Alina::AMG<PBackend, Alina::CoarseningRuntime, Alina::RelaxationRuntime>;
   using SPrecond = Alina::RelaxationAsPreconditioner<SBackend, Alina::RelaxationRuntime>;
@@ -132,10 +133,10 @@ void solve_block_cpr(const Alina::AlinaContext& context, const Matrix& K, const 
   typename SBackend::params bprm;
 
   prof.tic("setup");
-  Alina::PreconditionedSolver<
-  Alina::preconditioner::CPRDynamicRowSumPreconditioner<PPrecond, SPrecond>,
-  Alina::SolverRuntime<SBackend>>
-  solve(context, Alina::adapter::block_matrix<val_type>(K), prm, bprm);
+
+  using Solver = Alina::PreconditionedSolver<Alina::preconditioner::CPRDynamicRowSumPreconditioner<PPrecond, SPrecond>,
+                                             Alina::SolverRuntime<SBackend>>;
+  Solver solve(context, Alina::adapter::block_matrix<val_type>(K), prm, bprm);
   prof.toc("setup");
 
   std::cout << solve.precond() << std::endl;

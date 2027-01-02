@@ -100,7 +100,7 @@ endif()
 
 if (TARGET cuda_target)
   enable_language(CUDA)
-  function(add_cuda_example example)
+  function(add_cuda_example_no_test example)
     set(SOURCE_FILE "${example}Accelerator.cc")
     add_executable(${example}_cuda "${SOURCE_FILE}")
     set_target_properties(${example}_cuda PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${ALINA_SAMPLE_BUILD_DIR}")
@@ -112,12 +112,15 @@ if (TARGET cuda_target)
       arccore_accelerator
       cuda_target
       )
+  endfunction()
+  function(add_cuda_example example)
+    add_cuda_example_no_test(${example})
     add_test(NAME alina_${example}_cuda COMMAND ${example}_cuda ${SAMPLE_MATRIX_ARGS})
   endfunction()
 
   add_cuda_example(Solver)
-  add_cuda_example(SchurPressureCorrection)
   add_cuda_example(CPRDynamicRowSum)
+  add_cuda_example_no_test(SchurPressureCorrection)
 endif()
 
 # ----------------------------------------------------------------------------

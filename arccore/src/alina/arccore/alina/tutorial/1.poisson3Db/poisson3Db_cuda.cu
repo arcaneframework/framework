@@ -84,7 +84,7 @@ int main(int argc, char* argv[])
 
   // Compose the solver type
   using Backend = Alina::backend::cuda<double>;
-  typedef PreconditionedSolver<AMG<Backend, SmoothedAggregationCoarserning, SPAI0Relaxation>, BiCGStabSolver<Backend>> Solver;
+  using Solver = PreconditionedSolver<AMG<Backend, SmoothedAggregationCoarserning, SPAI0Relaxation>, BiCGStabSolver<Backend>>;
 
   // We need to initialize the CUSPARSE library and pass the handle to AMGCL
   // in backend parameters:
@@ -96,9 +96,10 @@ int main(int argc, char* argv[])
   // them with the default values:
   Solver::params prm;
 
+  AlinaContext ctx;
   // Initialize the solver with the system matrix:
   prof.tic("setup");
-  Solver solve(A, prm, bprm);
+  Solver solve(ctx, A, prm, bprm);
   prof.toc("setup");
 
   // Show the mini-report on the constructed solver:
