@@ -34,6 +34,14 @@ set(SOURCE_FILES
   TestIO.cc
   TestStaticMatrix.cc
 )
+
+# Test for deterministic reductions: compiled with the macro defined
+# for this source file only.
+set(DETERMINISTIC_REDUCTIONS_TEST_FILE TestDeterministicReductions.cc)
+list(APPEND SOURCE_FILES ${DETERMINISTIC_REDUCTIONS_TEST_FILE})
+set_source_files_properties(${DETERMINISTIC_REDUCTIONS_TEST_FILE} PROPERTIES
+  COMPILE_DEFINITIONS ARCCORE_ALINA_DETERMINISTIC_REDUCTIONS
+)
 if (TARGET alina_eigen_target)
   list(APPEND SOURCE_FILES
     TestEigenSolver.cc
