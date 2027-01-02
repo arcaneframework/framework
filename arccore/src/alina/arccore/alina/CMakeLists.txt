@@ -26,8 +26,10 @@ target_link_libraries(arccore_alina PUBLIC Arccore::arccore_message_passing_mpi)
 #----------------------------------------------------------------------------
 if (ARCCORE_HAS_CUDA)
   find_package(CUDAToolkit REQUIRED)
-  add_library(cuda_target INTERFACE)
-  target_link_libraries(cuda_target INTERFACE ${CUDA_cusparse_LIBRARY})
+  if (TARGET CUDA::cusparse)
+    add_library(cuda_target INTERFACE)
+    target_link_libraries(cuda_target INTERFACE CUDA::cusparse)
+  endif()
 endif()
 
 #----------------------------------------------------------------------------
