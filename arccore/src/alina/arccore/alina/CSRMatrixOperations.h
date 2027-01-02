@@ -291,7 +291,7 @@ pointwise_matrix(const CSRMatrix<value_type, col_type, ptr_type>& A, unsigned bl
           ptr_type end = e[k];
 
           while (beg < end) {
-            col_type c = A.col[beg++];
+            col_type c = A.col[beg];
 
             if (c >= col_end) {
               if (done) {
@@ -304,6 +304,8 @@ pointwise_matrix(const CSRMatrix<value_type, col_type, ptr_type>& A, unsigned bl
 
               break;
             }
+
+            ++beg;
           }
 
           j[k] = beg;
@@ -357,8 +359,6 @@ pointwise_matrix(const CSRMatrix<value_type, col_type, ptr_type>& A, unsigned bl
 
           while (beg < end) {
             col_type c = A.col[beg];
-            S v = math::norm(A.val[beg]);
-            ++beg;
 
             if (c >= col_end) {
               if (done) {
@@ -371,6 +371,9 @@ pointwise_matrix(const CSRMatrix<value_type, col_type, ptr_type>& A, unsigned bl
 
               break;
             }
+
+            S v = math::norm(A.val[beg]);
+            ++beg;
 
             if (first) {
               first = false;

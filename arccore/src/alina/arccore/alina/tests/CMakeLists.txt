@@ -33,6 +33,7 @@ set(SOURCE_FILES
   TestSolverBuiltinNonScalar.cc
   TestIO.cc
   TestStaticMatrix.cc
+  TestPointwiseAggregates.cc
 )
 
 # Test for deterministic reductions: compiled with the macro defined
